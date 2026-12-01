@@ -9,14 +9,13 @@ export const aiSchemas = {
   },
   clinicalSummary: {
     body: z.object({
-      reason: clinicalText("Appointment reason", 2000),
-      patientHistory: z.array(z.string().max(500)).max(100).optional(),
+      appointmentId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid appointment ID"),
     }),
   },
   medicineRecommendation: {
     body: z.object({
-      symptoms: clinicalText("Symptoms", 3000),
-      history: z.string().max(5000).optional(),
+      appointmentId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid appointment ID"),
+      reason: z.string().trim().max(2000, "Appointment reason is too long").optional(),
     }),
   },
 };

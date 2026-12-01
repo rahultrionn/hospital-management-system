@@ -35,7 +35,7 @@ const AiAssistant = () => {
         ...prev,
         {
           sender: "advisor",
-          text: "Sorry, I encountered an issue connecting to the symptom checker. Please check that the backend is running and the API key is configured correctly.",
+          text: "The symptom checker is unavailable. The hospital must configure an AI service and approve clinical-data processing before it can be used.",
         },
       ]);
     } finally {

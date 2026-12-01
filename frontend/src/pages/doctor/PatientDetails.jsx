@@ -50,12 +50,18 @@ const PatientDetails = () => {
     setLoadingSummary(true);
     
 
-    const lastAppointmentReason = patient.appointmentHistory?.[0]?.reason || "No recent appointments";
+    const appointmentId = patient.appointmentHistory?.find(
+      (appointment) => appointment.status !== "cancelled"
+    )?._id;
+    if (!appointmentId) {
+      toast.error("No active or completed appointment is available for this summary.");
+      setLoadingSummary(false);
+      return;
+    }
 
     try {
       const response = await api.post("/ai/clinical-summary", {
-        patientHistory: patient.medicalHistory || [],
-        reason: lastAppointmentReason,
+        appointmentId,
       });
 
       if (response.data.success) {
@@ -67,7 +73,7 @@ const PatientDetails = () => {
     } catch (error) {
       console.error("Clinical summary generation error:", error);
       toast.error(error.response?.data?.message || "Could not generate clinical summary");
-      setAiSummary("Error generating summary. Make sure the API key is configured on the backend.");
+      setAiSummary("");
     } finally {
       setLoadingSummary(false);
     }

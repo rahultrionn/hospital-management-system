@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { Doctor } from "../models/Doctor.js";
 import { Patient } from "../models/Patient.js";
 import { User } from "../models/User.js";
@@ -98,35 +99,56 @@ export const notApproveDoctor = async (req, res, next) => {
 export const updateDoctorLeaveDates = async (req, res, next) => {
   try {
     const { leaveDates } = req.body;
-    const doctor = await Doctor.findById(req.params.id);
-    if (!doctor) {
-      return res.status(404).json({ message: "Doctor not found" });
-    }
-
     const normalizedLeaveDates = [...new Set(leaveDates)].sort();
     const leaveDateObjects = normalizedLeaveDates.map(
       (date) => new Date(`${date}T00:00:00.000Z`)
     );
-    const conflictingAppointments = await Appointment.find({
-      doctor: doctor._id,
-      date: { $in: leaveDateObjects },
-      status: { $in: ["pending", "confirmed"] },
-    }).select("date");
+    const session = await mongoose.startSession();
+    let doctor;
+    let conflictDates;
+    try {
+      await session.withTransaction(async () => {
+        doctor = await Doctor.findByIdAndUpdate(
+          req.params.id,
+          { $inc: { bookingLockVersion: 1 } },
+          { new: true, session }
+        );
+        if (!doctor) {
+          const error = new Error("Doctor not found");
+          error.statusCode = 404;
+          throw error;
+        }
 
-    if (conflictingAppointments.length > 0) {
-      const conflictDates = [...new Set(
-        conflictingAppointments.map((appointment) =>
-          appointment.date.toISOString().slice(0, 10)
-        )
-      )];
+        const conflictingAppointments = await Appointment.find({
+          doctor: doctor._id,
+          date: { $in: leaveDateObjects },
+          status: { $in: ["pending", "confirmed"] },
+        })
+          .select("date")
+          .session(session);
+        if (conflictingAppointments.length > 0) {
+          conflictDates = [...new Set(
+            conflictingAppointments.map((appointment) =>
+              appointment.date.toISOString().slice(0, 10)
+            )
+          )];
+          return;
+        }
+
+        doctor.leaveDates = normalizedLeaveDates;
+        await doctor.save({ session });
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    if (conflictDates) {
       return res.status(409).json({
-        message: "This doctor has pending or confirmed appointments on selected leave dates.",
+        message:
+          "This doctor has pending or confirmed appointments on selected leave dates.",
         conflictDates,
       });
     }
-
-    doctor.leaveDates = normalizedLeaveDates;
-    await doctor.save();
 
     res.status(200).json({
       success: true,

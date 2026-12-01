@@ -14,6 +14,10 @@ export const errorHandler = (err, req, res, next) => {
   } else if (err.code === 11000) {
     statusCode = 409;
     message = "A record with these details already exists";
+  } else if (err.code === 20 && err.codeName === "IllegalOperation") {
+    statusCode = 503;
+    message =
+      "This operation requires MongoDB transaction support. Configure MongoDB Atlas or a replica set.";
   } else if (err.type === "entity.parse.failed") {
     statusCode = 400;
     message = "Request body contains invalid JSON";

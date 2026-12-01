@@ -71,6 +71,11 @@ const doctorSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    bookingLockVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
 
     isApproved: {
       type: Boolean,

@@ -184,6 +184,7 @@ export const getPatientByID = async (req, res, next) => {
     const hasAppointment = await Appointment.exists({
       patient: patientDoc._id,
       doctor: doctorProfile._id,
+      status: { $in: ["pending", "confirmed", "completed"] },
     });
     if (!hasAppointment) {
       return res.status(403).json({

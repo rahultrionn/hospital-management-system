@@ -41,12 +41,15 @@ const AppointmentDetailsModal = ({
     }
     setAiLoading(true);
     try {
-      const historyStr = appointment.patient?.medicalHistory?.join(", ") || "";
       const res = await api.post("/ai/recommend-medicines", {
-        symptoms: customReason,
-        history: historyStr,
+        appointmentId: appointment._id,
+        reason: customReason,
       });
       if (res.data?.success) {
+        if (res.data.mocked) {
+          message.warning("A simulated suggestion cannot be saved as a prescription.");
+          return;
+        }
         setMedicines(res.data.recommendation);
         message.success("AI suggested prescription generated!");
       }

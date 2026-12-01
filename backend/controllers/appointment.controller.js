@@ -22,6 +22,29 @@ const isAppointmentPatient = (appointment, user) =>
   appointment.patient?.user?.toString?.() === user._id.toString() ||
   appointment.patient?.user?._id?.toString?.() === user._id.toString();
 
+const withDoctorBookingLock = async (doctorId, operation) => {
+  const session = await mongoose.startSession();
+  let result;
+  try {
+    await session.withTransaction(async () => {
+      const doctor = await Doctor.findByIdAndUpdate(
+        doctorId,
+        { $inc: { bookingLockVersion: 1 } },
+        { new: true, session }
+      );
+      if (!doctor) {
+        const error = new Error("Doctor not found");
+        error.statusCode = 404;
+        throw error;
+      }
+      result = await operation(doctor, session);
+    });
+    return result;
+  } finally {
+    await session.endSession();
+  }
+};
+
 
 export const bookAppointment = async (req, res, next) => {
   try {
@@ -50,67 +73,97 @@ export const bookAppointment = async (req, res, next) => {
         .json({ message: "Cannot book appointment for past dates" });
     }
 
-    const doctor = await Doctor.findById(doctorId);
-    if (!doctor || !doctor.isApproved) {
-      return res.status(404).json({ message: "Doctor not found" });
-    }
-
     const dayOfWeek = selectedDate.format("dddd");
     const dateForDB = selectedDate.clone().startOf("day");
-    if (doctor.leaveDates?.includes(dateForDB.format("YYYY-MM-DD"))) {
-      return res.status(400).json({ message: "Doctor is on leave on this date" });
-    }
+    const newAppointmentId = await withDoctorBookingLock(
+      doctorId,
+      async (doctor, session) => {
+        if (!doctor.isApproved) {
+          const error = new Error("Doctor not found");
+          error.statusCode = 404;
+          throw error;
+        }
+        if (doctor.leaveDates?.includes(dateForDB.format("YYYY-MM-DD"))) {
+          const error = new Error("Doctor is on leave on this date");
+          error.statusCode = 400;
+          throw error;
+        }
+        if (doctor.daysOff.includes(dayOfWeek)) {
+          const error = new Error("Doctor is off on this day");
+          error.statusCode = 400;
+          throw error;
+        }
 
-    if (doctor.daysOff.includes(dayOfWeek)) {
-      return res.status(400).json({ message: "Doctor is off on this day" });
-    }
+        const selectedSlot = doctor.availability.find(
+          (slot) => slot._id.toString() === slotId
+        );
+        if (!selectedSlot) {
+          const error = new Error(
+            "Invalid slot selected. Slot does not belong to this doctor."
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+        if (selectedSlot.day.toLowerCase() !== dayOfWeek.toLowerCase()) {
+          const error = new Error(
+            `Invalid slot selected. Slot belongs to ${selectedSlot.day}, but you selected ${dayOfWeek}.`
+          );
+          error.statusCode = 400;
+          throw error;
+        }
 
-    const selectedSlot = doctor.availability.find(
-      (s) => s._id.toString() === slotId
+        const appointmentTime = resolveAppointmentInterval(
+          selectedSlot,
+          startTime,
+          endTime
+        );
+        if (!appointmentTime) {
+          const error = new Error(
+            "Please select a valid 1-hour appointment within the doctor's working hours."
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+
+        const activeAppointments = await Appointment.find({
+          doctor: doctorId,
+          date: dateForDB.toDate(),
+          status: { $in: ["pending", "confirmed"] },
+        })
+          .select("startTime endTime")
+          .session(session);
+
+        if (
+          getRemainingSeatsForInterval(
+            selectedSlot,
+            activeAppointments,
+            appointmentTime
+          ) <= 0
+        ) {
+          const error = new Error(
+            "This appointment time is fully booked. Please choose another time."
+          );
+          error.statusCode = 409;
+          throw error;
+        }
+
+        const [createdAppointment] = await Appointment.create(
+          [{
+            doctor: doctorId,
+            patient: patient._id,
+            date: dateForDB.toDate(),
+            reason,
+            status: "pending",
+            startTime: appointmentTime.startTime,
+            endTime: appointmentTime.endTime,
+          }],
+          { session }
+        );
+        return createdAppointment._id;
+      }
     );
 
-    if (!selectedSlot) {
-      return res.status(400).json({
-        message: "Invalid slot selected. Slot does not belong to this doctor.",
-      });
-    }
-
-    if (selectedSlot.day.toLowerCase() !== dayOfWeek.toLowerCase()) {
-      return res.status(400).json({
-        message: `Invalid slot selected. Slot belongs to ${selectedSlot.day}, but you selected ${dayOfWeek}.`,
-      });
-    }
-
-    const appointmentTime = resolveAppointmentInterval(selectedSlot, startTime, endTime);
-    if (!appointmentTime) {
-      return res.status(400).json({
-        message: "Please select a valid 1-hour appointment within the doctor's working hours.",
-      });
-    }
-
-    const activeAppointments = await Appointment.find({
-      doctor: doctorId,
-      date: dateForDB.toDate(),
-      status: { $in: ["pending", "confirmed"] },
-    }).select("startTime endTime");
-
-    if (getRemainingSeatsForInterval(selectedSlot, activeAppointments, appointmentTime) <= 0) {
-      return res
-        .status(400)
-        .json({ message: "This appointment time is fully booked. Please choose another time." });
-    }
-
-    let newAppointment = await Appointment.create({
-      doctor: doctorId,
-      patient: patient._id,
-      date: dateForDB.toDate(),
-      reason,
-      status: "pending",
-      startTime: appointmentTime.startTime,
-      endTime: appointmentTime.endTime,
-    });
-
-    newAppointment = await Appointment.findById(newAppointment._id)
+    const newAppointment = await Appointment.findById(newAppointmentId)
       .populate({
         path: "doctor",
         select: "specialization",
@@ -188,53 +241,57 @@ export const updateAppointment = async (req, res, next) => {
         .json({ message: "Only pending appointments can be updated" });
     }
 
-    const doctor = await Doctor.findById(appointment.doctor);
-    if (!doctor || !doctor.isApproved) {
-      return res.status(404).json({ message: "Doctor not found" });
+    const selectedDate = moment(newDate, "YYYY-MM-DD", true).startOf("day");
+    const today = moment().startOf("day");
+    if (!selectedDate.isValid()) {
+      return res.status(400).json({ message: "Invalid date format" });
     }
-
-    if (reason) {
-      appointment.reason = reason;
+    if (selectedDate.isBefore(today)) {
+      return res
+        .status(400)
+        .json({ message: "Cannot update appointment for past dates" });
     }
+    const dayOfWeek = selectedDate.format("dddd");
 
-    if (newDate && slotId) {
-      const selectedDate = moment(newDate, "YYYY-MM-DD", true).startOf("day");
-      const today = moment().startOf("day");
-
-      if (!selectedDate.isValid()) {
-        return res.status(400).json({ message: "Invalid date format" });
+    await withDoctorBookingLock(appointment.doctor, async (doctor, session) => {
+      if (!doctor.isApproved) {
+        const error = new Error("Doctor not found");
+        error.statusCode = 404;
+        throw error;
       }
-
-      if (selectedDate.isBefore(today)) {
-        return res
-          .status(400)
-          .json({ message: "Cannot update appointment for past dates" });
-      }
-
-      const dayOfWeek = selectedDate.format("dddd");
       if (doctor.leaveDates?.includes(selectedDate.format("YYYY-MM-DD"))) {
-        return res.status(400).json({ message: "Doctor is on leave on this date" });
+        const error = new Error("Doctor is on leave on this date");
+        error.statusCode = 400;
+        throw error;
       }
-
       if (doctor.daysOff.includes(dayOfWeek)) {
-        return res.status(400).json({ message: "Doctor is off on this day" });
+        const error = new Error("Doctor is off on this day");
+        error.statusCode = 400;
+        throw error;
       }
 
       const selectedSlot = doctor.availability.find(
-        (s) => s._id.toString() === slotId && s.day === dayOfWeek
+        (slot) => slot._id.toString() === slotId && slot.day === dayOfWeek
       );
-
       if (!selectedSlot) {
-        return res.status(400).json({
-          message: `Invalid slot selected. Doctor not available on ${dayOfWeek} with this slot`,
-        });
+        const error = new Error(
+          `Invalid slot selected. Doctor not available on ${dayOfWeek} with this slot`
+        );
+        error.statusCode = 400;
+        throw error;
       }
 
-      const appointmentTime = resolveAppointmentInterval(selectedSlot, startTime, endTime);
+      const appointmentTime = resolveAppointmentInterval(
+        selectedSlot,
+        startTime,
+        endTime
+      );
       if (!appointmentTime) {
-        return res.status(400).json({
-          message: "Please select a valid 1-hour appointment within the doctor's working hours.",
-        });
+        const error = new Error(
+          "Please select a valid 1-hour appointment within the doctor's working hours."
+        );
+        error.statusCode = 400;
+        throw error;
       }
 
       const activeAppointments = await Appointment.find({
@@ -242,25 +299,51 @@ export const updateAppointment = async (req, res, next) => {
         date: selectedDate.toDate(),
         _id: { $ne: appointment._id },
         status: { $in: ["pending", "confirmed"] },
-      }).select("startTime endTime");
-
-      if (getRemainingSeatsForInterval(selectedSlot, activeAppointments, appointmentTime) <= 0) {
-        return res
-          .status(400)
-          .json({ message: "This appointment time is fully booked. Please choose another time." });
+      })
+        .select("startTime endTime")
+        .session(session);
+      if (
+        getRemainingSeatsForInterval(
+          selectedSlot,
+          activeAppointments,
+          appointmentTime
+        ) <= 0
+      ) {
+        const error = new Error(
+          "This appointment time is fully booked. Please choose another time."
+        );
+        error.statusCode = 409;
+        throw error;
       }
 
-      appointment.date = selectedDate.toDate();
-      appointment.startTime = appointmentTime.startTime;
-      appointment.endTime = appointmentTime.endTime;
-    }
+      const appointmentToUpdate = await Appointment.findById(appointmentId)
+        .session(session);
+      if (
+        !appointmentToUpdate ||
+        appointmentToUpdate.status !== "pending" ||
+        appointmentToUpdate.patient.toString() !== appointment.patient._id.toString()
+      ) {
+        const error = new Error("Appointment is no longer available to update");
+        error.statusCode = 409;
+        throw error;
+      }
+      if (reason) {
+        appointmentToUpdate.reason = reason;
+      }
+      appointmentToUpdate.date = selectedDate.toDate();
+      appointmentToUpdate.startTime = appointmentTime.startTime;
+      appointmentToUpdate.endTime = appointmentTime.endTime;
+      await appointmentToUpdate.save({ session });
+    });
 
-    await appointment.save();
+    const updatedAppointment = await Appointment.findById(appointmentId).populate(
+      "patient"
+    );
 
     res.status(200).json({
       success: true,
       message: "Appointment updated successfully",
-      appointment,
+      appointment: updatedAppointment,
     });
   } catch (error) {
     next(error);
