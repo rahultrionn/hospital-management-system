@@ -43,7 +43,7 @@ const BookAppointmentModal = ({
 }) => {
   const [form] = Form.useForm();
   const [selectedDate, setSelectedDate] = useState(null);
-  const [availableHourlySlots, setAvailableHourlySlots] = useState([]);
+  const [availableAppointmentSlots, setAvailableAppointmentSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [availabilityMessage, setAvailabilityMessage] = useState("");
   const selectedDateString = selectedDate?.format("YYYY-MM-DD");
@@ -62,7 +62,7 @@ const BookAppointmentModal = ({
 
   useEffect(() => {
     if (!doctor?._id || !selectedDateString) {
-      setAvailableHourlySlots([]);
+      setAvailableAppointmentSlots([]);
       setAvailabilityMessage("");
       setSlotsLoading(false);
       return;
@@ -70,18 +70,18 @@ const BookAppointmentModal = ({
 
     let active = true;
     setSlotsLoading(true);
-    setAvailableHourlySlots([]);
+    setAvailableAppointmentSlots([]);
     setAvailabilityMessage("");
     getAvailableSeatsForDoctor(doctor._id, selectedDateString)
       .then((response) => {
         if (active) {
-          setAvailableHourlySlots(response.slots || []);
+          setAvailableAppointmentSlots(response.slots || []);
           setAvailabilityMessage(response.message || "");
         }
       })
       .catch((error) => {
         if (active) {
-          setAvailableHourlySlots([]);
+          setAvailableAppointmentSlots([]);
           setAvailabilityMessage("Could not load available times. Please try again.");
           message.error(error.message || "Failed to fetch available times");
         }
@@ -105,7 +105,7 @@ const BookAppointmentModal = ({
     try {
       selectedSlot = JSON.parse(values.slotId);
     } catch {
-      message.error("Please select a valid one-hour appointment time");
+      message.error("Please select a valid 30-minute appointment time");
       return;
     }
 
@@ -183,7 +183,7 @@ const BookAppointmentModal = ({
                   if (schedule.day !== day) return false;
                 const start = toMinutes(schedule.startTime);
                 const end = toMinutes(schedule.endTime);
-                return start !== null && end !== null && end - start >= 60;
+                return start !== null && end !== null && end - start >= 30;
                 });
             }}
             onChange={(date) => {
@@ -207,26 +207,29 @@ const BookAppointmentModal = ({
               <div className="mb-4 text-center">
                 <Spin size="small" /> <span className="ml-2">Loading available times...</span>
               </div>
-            ) : availableHourlySlots.length > 0 ? (
+            ) : availableAppointmentSlots.length > 0 ? (
               <Form.Item
                 name="slotId"
-                label={`Available one-hour slots for ${selectedDate.format("dddd")}`}
+                label={`Available 30-minute slots for ${selectedDate.format("dddd")}`}
                 rules={[{ required: true, message: "Please select a time slot" }]}>
                 <Radio.Group>
-                  {availableHourlySlots.map((slot) => (
+                  {availableAppointmentSlots.map((slot) => (
                   <Radio
                     key={`${slot.slotId}-${slot.startTime}`}
                     value={JSON.stringify(slot)}
                   >
                     {dayjs(`2000-01-01T${slot.startTime}`).format("h:mm A")} -{" "}
                     {dayjs(`2000-01-01T${slot.endTime}`).format("h:mm A")}
+                    <span className="ml-1 text-xs text-gray-500">
+                      ({slot.remainingSeats} spots left)
+                    </span>
                   </Radio>
                   ))}
                 </Radio.Group>
               </Form.Item>
             ) : (
               <p className="mb-4 text-sm text-gray-500">
-                {availabilityMessage || "No one-hour appointment slots are available on this date."}
+                {availabilityMessage || "No 30-minute appointment slots are available on this date."}
               </p>
             )}
           </>
@@ -243,7 +246,7 @@ const BookAppointmentModal = ({
             disabled={
               !selectedDate ||
               slotsLoading ||
-              availableHourlySlots.length === 0 ||
+              availableAppointmentSlots.length === 0 ||
               !selectedSlotValue
             }
             className="bg-emerald-500 hover:bg-emerald-600 border-none w-full">

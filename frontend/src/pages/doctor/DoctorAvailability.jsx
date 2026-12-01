@@ -115,6 +115,7 @@ const DoctorAvailability = () => {
           weeklySchedule[slot.day].slots.push({
             startTime: formatTimeTo24Hour(slot.startTime),
             endTime: formatTimeTo24Hour(slot.endTime),
+            maxPatientsPerSlot: slot.maxPatientsPerSlot ?? 4,
           });
         }
       });
@@ -140,6 +141,7 @@ const DoctorAvailability = () => {
                   {
                     startTime: "09:00",
                     endTime: "17:00",
+                    maxPatientsPerSlot: 4,
                   },
                 ]
               : prev.weeklySchedule[day].slots
@@ -158,7 +160,7 @@ const DoctorAvailability = () => {
           ...prev.weeklySchedule[day],
           slots: [
             ...prev.weeklySchedule[day].slots,
-            { startTime: "09:00", endTime: "17:00" },
+            { startTime: "09:00", endTime: "17:00", maxPatientsPerSlot: 4 },
           ],
         },
       },
@@ -219,8 +221,8 @@ const DoctorAvailability = () => {
         for (const slot of sortedSlots) {
           const start = toMinutes(slot.startTime);
           const end = toMinutes(slot.endTime);
-          if (start === null || end === null || end - start < 60) {
-            toast.error(`${day}: each working period must be at least one hour`);
+          if (start === null || end === null || end - start < 30) {
+            toast.error(`${day}: each working period must be at least 30 minutes`);
             return;
           }
           if (start < previousEnd) {
@@ -232,6 +234,7 @@ const DoctorAvailability = () => {
             day,
             startTime: slot.startTime,
             endTime: slot.endTime,
+            maxPatientsPerSlot: slot.maxPatientsPerSlot,
           });
         }
       }
@@ -293,7 +296,7 @@ const DoctorAvailability = () => {
                         Weekly Working Hours
                       </h2>
                       <p className="text-sm text-gray-500 -mt-4 mb-5">
-                        Patients can book appointments in one-hour slots within these hours.
+                        Patients can book 30-minute appointments. Capacity is set per 30-minute slot.
                       </p>
                       <div className="grid gap-4">
                         {daysOfWeek.map((day) => {
@@ -321,6 +324,9 @@ const DoctorAvailability = () => {
                                         className="bg-white border border-zinc-200 px-3 py-1 rounded-md text-sm">
                                         {formatTimeTo12Hour(slot.startTime)} -{" "}
                                         {formatTimeTo12Hour(slot.endTime)}
+                                        <span className="ml-2 text-gray-500">
+                                          (up to {slot.maxPatientsPerSlot ?? 4} patients / 30 min)
+                                        </span>
                                       </div>
                                     ))}
                                   </div>
@@ -484,6 +490,24 @@ const DoctorAvailability = () => {
                                       )
                                     }
                                     className="px-3 py-1 border border-zinc-200 rounded focus:ring-2 focus:ring-zinc-800"
+                                  />
+                                  <label className="text-sm text-gray-600">
+                                    Patients / 30 min:
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max="50"
+                                    value={slot.maxPatientsPerSlot ?? 4}
+                                    onChange={(e) =>
+                                      updateTimeSlot(
+                                        day,
+                                        slotIndex,
+                                        "maxPatientsPerSlot",
+                                        Number(e.target.value)
+                                      )
+                                    }
+                                    className="w-16 px-2 py-1 border border-zinc-200 rounded focus:ring-2 focus:ring-zinc-800"
                                   />
                                   <button
                                     onClick={() =>

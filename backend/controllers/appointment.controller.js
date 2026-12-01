@@ -5,8 +5,8 @@ import { Appointment } from "../models/Appointment.js";
 import { sendEmail } from "../utils/sendEmail.js";
 import { createPrescriptionPdf } from "../utils/prescriptionPdf.js";
 import {
-  resolveHourlyInterval,
-  timeIntervalsOverlap,
+  resolveAppointmentInterval,
+  getRemainingSeatsForInterval,
 } from "../utils/appointmentSlots.js";
 import mongoose from "mongoose";
 
@@ -78,10 +78,10 @@ export const bookAppointment = async (req, res, next) => {
       });
     }
 
-    const appointmentTime = resolveHourlyInterval(selectedSlot, startTime, endTime);
+    const appointmentTime = resolveAppointmentInterval(selectedSlot, startTime, endTime);
     if (!appointmentTime) {
       return res.status(400).json({
-        message: "Please select a valid one-hour appointment within the doctor's working hours.",
+        message: "Please select a valid 30-minute appointment within the doctor's working hours.",
       });
     }
 
@@ -91,18 +91,10 @@ export const bookAppointment = async (req, res, next) => {
       status: { $in: ["pending", "confirmed"] },
     }).select("startTime endTime");
 
-    const isTimeBooked = activeAppointments.some((appointment) =>
-      timeIntervalsOverlap(
-        appointment.startTime,
-        appointment.endTime,
-        appointmentTime.startTime,
-        appointmentTime.endTime
-      )
-    );
-    if (isTimeBooked) {
+    if (getRemainingSeatsForInterval(selectedSlot, activeAppointments, appointmentTime) <= 0) {
       return res
         .status(400)
-        .json({ message: "No slots available on this date" });
+        .json({ message: "This appointment time is fully booked. Please choose another time." });
     }
 
     let newAppointment = await Appointment.create({
@@ -232,10 +224,10 @@ export const updateAppointment = async (req, res, next) => {
         });
       }
 
-      const appointmentTime = resolveHourlyInterval(selectedSlot, startTime, endTime);
+      const appointmentTime = resolveAppointmentInterval(selectedSlot, startTime, endTime);
       if (!appointmentTime) {
         return res.status(400).json({
-          message: "Please select a valid one-hour appointment within the doctor's working hours.",
+          message: "Please select a valid 30-minute appointment within the doctor's working hours.",
         });
       }
 
@@ -246,18 +238,10 @@ export const updateAppointment = async (req, res, next) => {
         status: { $in: ["pending", "confirmed"] },
       }).select("startTime endTime");
 
-      const isTimeBooked = activeAppointments.some((activeAppointment) =>
-        timeIntervalsOverlap(
-          activeAppointment.startTime,
-          activeAppointment.endTime,
-          appointmentTime.startTime,
-          appointmentTime.endTime
-        )
-      );
-      if (isTimeBooked) {
+      if (getRemainingSeatsForInterval(selectedSlot, activeAppointments, appointmentTime) <= 0) {
         return res
           .status(400)
-          .json({ message: "No slots available on this date" });
+          .json({ message: "This appointment time is fully booked. Please choose another time." });
       }
 
       appointment.date = selectedDate.toDate();

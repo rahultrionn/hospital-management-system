@@ -5,8 +5,8 @@ import { Patient } from "../models/Patient.js";
 import { Appointment } from "../models/Appointment.js";
 import { sendEmail } from "../utils/sendEmail.js";
 import {
-  getHourlyIntervals,
-  timeIntervalsOverlap,
+  getAppointmentIntervals,
+  getRemainingSeatsForInterval,
 } from "../utils/appointmentSlots.js";
 
 const DAYS_MAP = {
@@ -313,7 +313,7 @@ export const getAvailableSeatsForDoctor = async (req, res, next) => {
     }
 
     const hourlyIntervals = availability.flatMap((schedule) =>
-      getHourlyIntervals(schedule.startTime, schedule.endTime).map((interval) => ({
+      getAppointmentIntervals(schedule.startTime, schedule.endTime).map((interval) => ({
         ...interval,
         schedule,
       }))
@@ -323,24 +323,22 @@ export const getAvailableSeatsForDoctor = async (req, res, next) => {
       date: selectedDate.toDate(),
       status: { $in: ["pending", "confirmed"] },
     }).select("startTime endTime");
-    const slots = hourlyIntervals
-      .filter(({ startTime, endTime }) =>
-        !activeAppointments.some((appointment) =>
-          timeIntervalsOverlap(
-            appointment.startTime,
-            appointment.endTime,
-            startTime,
-            endTime
-          )
-        )
-      )
-      .map(({ schedule, ...interval }) => ({
-        date: selectedDate.toDate(),
-        day: dayOfWeek,
-        slotId: schedule._id,
-        ...interval,
-        remainingSeats: 1,
-      }));
+    const slots = hourlyIntervals.flatMap(({ schedule, ...interval }) => {
+      const remainingSeats = getRemainingSeatsForInterval(
+        schedule,
+        activeAppointments,
+        interval
+      );
+      return remainingSeats > 0
+        ? [{
+            date: selectedDate.toDate(),
+            day: dayOfWeek,
+            slotId: schedule._id,
+            ...interval,
+            remainingSeats,
+          }]
+        : [];
+    });
 
     res.status(200).json({
       success: true,

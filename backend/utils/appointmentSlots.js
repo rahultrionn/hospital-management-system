@@ -18,29 +18,35 @@ const toMinutes = (time) => {
 const formatTime = (minutes) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-export const getHourlyIntervals = (startTime, endTime) => {
+export const getAppointmentIntervals = (startTime, endTime, durationMinutes = 30) => {
   const start = toMinutes(startTime);
   const end = toMinutes(endTime);
-  if (start === null || end === null || end <= start) return [];
+  if (
+    start === null ||
+    end === null ||
+    end <= start ||
+    !Number.isInteger(durationMinutes) ||
+    durationMinutes <= 0
+  ) return [];
 
   const intervals = [];
-  for (let slotStart = start; slotStart + 60 <= end; slotStart += 60) {
+  for (let slotStart = start; slotStart + durationMinutes <= end; slotStart += durationMinutes) {
     intervals.push({
       startTime: formatTime(slotStart),
-      endTime: formatTime(slotStart + 60),
+      endTime: formatTime(slotStart + durationMinutes),
     });
   }
   return intervals;
 };
 
-export const resolveHourlyInterval = (availability, startTime, endTime) => {
+export const resolveAppointmentInterval = (availability, startTime, endTime) => {
   if (!startTime && !endTime) {
-    const intervals = getHourlyIntervals(availability.startTime, availability.endTime);
+    const intervals = getAppointmentIntervals(availability.startTime, availability.endTime);
     return intervals.length === 1 ? intervals[0] : null;
   }
   if (!startTime || !endTime) return null;
 
-  return getHourlyIntervals(availability.startTime, availability.endTime).find(
+  return getAppointmentIntervals(availability.startTime, availability.endTime).find(
     (interval) => interval.startTime === startTime && interval.endTime === endTime
   ) || null;
 };
@@ -61,4 +67,25 @@ export const timeIntervalsOverlap = (firstStart, firstEnd, secondStart, secondEn
   }
 
   return firstStartMinutes < secondEndMinutes && firstEndMinutes > secondStartMinutes;
+};
+
+export const getRemainingSeatsForInterval = (schedule, appointments, interval) => {
+  const exactBookings = appointments.filter(
+    (appointment) =>
+      appointment.startTime === interval.startTime &&
+      appointment.endTime === interval.endTime
+  ).length;
+  const hasLegacyOverlap = appointments.some(
+    (appointment) =>
+      (appointment.startTime !== interval.startTime ||
+        appointment.endTime !== interval.endTime) &&
+      timeIntervalsOverlap(
+        appointment.startTime,
+        appointment.endTime,
+        interval.startTime,
+        interval.endTime
+      )
+  );
+  const capacity = schedule.maxPatientsPerSlot ?? 4;
+  return hasLegacyOverlap ? 0 : Math.max(0, capacity - exactBookings);
 };
