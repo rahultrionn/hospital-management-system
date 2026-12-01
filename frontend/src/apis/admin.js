@@ -52,6 +52,26 @@ export const rejectDoctor = async (id) => {
   }
 };
 
+export const updateDoctorLeaveDates = async (id, leaveDates) => {
+  try {
+    const { data } = await api.put(`/admin/doctors/${id}/leave-dates`, {
+      leaveDates,
+    });
+    return data;
+  } catch (error) {
+    const backendMessage =
+      error?.response?.data?.message ||
+      error?.message ||
+      "Error updating doctor leave dates";
+    const conflictDates = error?.response?.data?.conflictDates;
+    throw new Error(
+      conflictDates?.length
+        ? `${backendMessage} Dates: ${conflictDates.join(", ")}`
+        : backendMessage
+    );
+  }
+};
+
 export const getAllAppointmentsForAdmin = async () => {
   try {
     const { data } = await api.get("/admin/appointments");

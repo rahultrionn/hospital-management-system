@@ -95,6 +95,49 @@ export const notApproveDoctor = async (req, res, next) => {
   }
 };
 
+export const updateDoctorLeaveDates = async (req, res, next) => {
+  try {
+    const { leaveDates } = req.body;
+    const doctor = await Doctor.findById(req.params.id);
+    if (!doctor) {
+      return res.status(404).json({ message: "Doctor not found" });
+    }
+
+    const normalizedLeaveDates = [...new Set(leaveDates)].sort();
+    const leaveDateObjects = normalizedLeaveDates.map(
+      (date) => new Date(`${date}T00:00:00.000Z`)
+    );
+    const conflictingAppointments = await Appointment.find({
+      doctor: doctor._id,
+      date: { $in: leaveDateObjects },
+      status: { $in: ["pending", "confirmed"] },
+    }).select("date");
+
+    if (conflictingAppointments.length > 0) {
+      const conflictDates = [...new Set(
+        conflictingAppointments.map((appointment) =>
+          appointment.date.toISOString().slice(0, 10)
+        )
+      )];
+      return res.status(409).json({
+        message: "This doctor has pending or confirmed appointments on selected leave dates.",
+        conflictDates,
+      });
+    }
+
+    doctor.leaveDates = normalizedLeaveDates;
+    await doctor.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Doctor leave dates updated successfully",
+      doctor,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 
 export const getNotApprovedDoctors = async (_req, res, next) => {
   try {

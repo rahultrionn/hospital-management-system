@@ -57,6 +57,9 @@ export const bookAppointment = async (req, res, next) => {
 
     const dayOfWeek = selectedDate.format("dddd");
     const dateForDB = selectedDate.clone().startOf("day");
+    if (doctor.leaveDates?.includes(dateForDB.format("YYYY-MM-DD"))) {
+      return res.status(400).json({ message: "Doctor is on leave on this date" });
+    }
 
     if (doctor.daysOff.includes(dayOfWeek)) {
       return res.status(400).json({ message: "Doctor is off on this day" });
@@ -209,6 +212,9 @@ export const updateAppointment = async (req, res, next) => {
       }
 
       const dayOfWeek = selectedDate.format("dddd");
+      if (doctor.leaveDates?.includes(selectedDate.format("YYYY-MM-DD"))) {
+        return res.status(400).json({ message: "Doctor is on leave on this date" });
+      }
 
       if (doctor.daysOff.includes(dayOfWeek)) {
         return res.status(400).json({ message: "Doctor is off on this day" });

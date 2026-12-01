@@ -191,6 +191,30 @@ export const updateDoctorProfile = async (req, res, next) => {
       }
     }
 
+    if (updates.leaveDates) {
+      updates.leaveDates = [...new Set(updates.leaveDates)].sort();
+      const leaveDateObjects = updates.leaveDates.map(
+        (date) => new Date(`${date}T00:00:00.000Z`)
+      );
+      const conflictingAppointments = await Appointment.find({
+        doctor: doctor._id,
+        date: { $in: leaveDateObjects },
+        status: { $in: ["pending", "confirmed"] },
+      }).select("date");
+
+      if (conflictingAppointments.length > 0) {
+        const conflictDates = [...new Set(
+          conflictingAppointments.map((appointment) =>
+            appointment.date.toISOString().slice(0, 10)
+          )
+        )];
+        return res.status(409).json({
+          message: "You have pending or confirmed appointments on selected leave dates.",
+          conflictDates,
+        });
+      }
+    }
+
     const updatedDoctor = await Doctor.findByIdAndUpdate(doctorId, updates, {
       new: true,
     });
@@ -294,6 +318,15 @@ export const getAvailableSeatsForDoctor = async (req, res, next) => {
 
     const selectedDate = moment(date).startOf("day");
     const dayOfWeek = selectedDate.format("dddd");
+    const selectedDateString = selectedDate.format("YYYY-MM-DD");
+
+    if (doctor.leaveDates?.includes(selectedDateString)) {
+      return res.status(200).json({
+        success: true,
+        message: "Doctor is on leave on this date",
+        slots: [],
+      });
+    }
 
     if (doctor.daysOff.includes(dayOfWeek)) {
       return res.status(200).json({

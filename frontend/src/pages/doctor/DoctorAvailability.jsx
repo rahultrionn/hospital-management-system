@@ -26,7 +26,9 @@ const DoctorAvailability = () => {
       Sunday: { isActive: false, slots: [] },
     },
     daysOff: [],
+    leaveDates: [],
   });
+  const [leaveDateInput, setLeaveDateInput] = useState("");
 
   const daysOfWeek = [
     "Monday",
@@ -123,7 +125,9 @@ const DoctorAvailability = () => {
     setAvailabilityForm({
       weeklySchedule,
       daysOff: doctorProfile.daysOff || [],
+      leaveDates: doctorProfile.leaveDates || [],
     });
+    setLeaveDateInput("");
     setIsEditing(true);
   };
 
@@ -152,19 +156,41 @@ const DoctorAvailability = () => {
   };
 
   const addTimeSlot = (day) => {
-    setAvailabilityForm((prev) => ({
-      ...prev,
-      weeklySchedule: {
-        ...prev.weeklySchedule,
-        [day]: {
-          ...prev.weeklySchedule[day],
-          slots: [
-            ...prev.weeklySchedule[day].slots,
-            { startTime: "09:00", endTime: "17:00", maxPatientsPerSlot: 4 },
-          ],
+    setAvailabilityForm((prev) => {
+      const slots = prev.weeklySchedule[day].slots;
+      const latestEnd = slots.reduce(
+        (latest, slot) => Math.max(latest, toMinutes(slot.endTime) ?? 0),
+        9 * 60
+      );
+      if (latestEnd > 23 * 60) {
+        toast.error("No room to add another 30-minute period after 11:00 PM");
+        return prev;
+      }
+      const formatTime = (minutes) =>
+        `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(
+          minutes % 60
+        ).padStart(2, "0")}`;
+      const defaultDuration = slots.length === 0 ? 8 * 60 : 4 * 60;
+      const end = Math.min(latestEnd + defaultDuration, 23 * 60 + 30);
+
+      return {
+        ...prev,
+        weeklySchedule: {
+          ...prev.weeklySchedule,
+          [day]: {
+            ...prev.weeklySchedule[day],
+            slots: [
+              ...slots,
+              {
+                startTime: formatTime(latestEnd),
+                endTime: formatTime(end),
+                maxPatientsPerSlot: 4,
+              },
+            ],
+          },
         },
-      },
-    }));
+      };
+    });
   };
 
   const removeTimeSlot = (day, slotIndex) => {
@@ -204,6 +230,29 @@ const DoctorAvailability = () => {
     setAvailabilityForm({ ...availabilityForm, daysOff: newDaysOff });
   };
 
+  const addLeaveDate = () => {
+    if (!leaveDateInput) {
+      toast.error("Choose a date to mark as leave");
+      return;
+    }
+    if (availabilityForm.leaveDates.includes(leaveDateInput)) {
+      toast.error("This date is already marked as leave");
+      return;
+    }
+    setAvailabilityForm((prev) => ({
+      ...prev,
+      leaveDates: [...prev.leaveDates, leaveDateInput].sort(),
+    }));
+    setLeaveDateInput("");
+  };
+
+  const removeLeaveDate = (date) => {
+    setAvailabilityForm((prev) => ({
+      ...prev,
+      leaveDates: prev.leaveDates.filter((leaveDate) => leaveDate !== date),
+    }));
+  };
+
   const handleSaveAvailability = async () => {
     try {
       const availability = [];
@@ -239,14 +288,23 @@ const DoctorAvailability = () => {
         }
       }
 
-      const updateData = { availability, daysOff: availabilityForm.daysOff };
+      const updateData = {
+        availability,
+        daysOff: availabilityForm.daysOff,
+        leaveDates: availabilityForm.leaveDates,
+      };
       const result = await updateProfessionalInfo(doctorProfile._id, updateData);
       
       if (result?.doctor) {
         dispatch(setDoctorProfile(result.doctor));
       } else {
         
-        dispatch(setDoctorProfile({ ...doctorProfile, availability, daysOff: availabilityForm.daysOff }));
+        dispatch(setDoctorProfile({
+          ...doctorProfile,
+          availability,
+          daysOff: availabilityForm.daysOff,
+          leaveDates: availabilityForm.leaveDates,
+        }));
       }
       toast.success("Availability saved successfully!");
       setIsEditing(false);
@@ -273,7 +331,9 @@ const DoctorAvailability = () => {
         <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-zinc-200 pb-5 mb-8 gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Doctor Availability</h1>
-            <p className="text-slate-500 text-sm mt-1">Manage your weekly schedule and availability</p>
+            <p className="text-slate-500 text-sm mt-1">
+              Set split working periods (for example, 10 AM-2 PM and 4 PM-8 PM) and manage one-off leave dates.
+            </p>
           </div>
           {!isEditing && (
             <button
@@ -365,6 +425,25 @@ const DoctorAvailability = () => {
                           </span>
                         ))}
                       </div>
+                    </div>
+                  )}
+                  {doctorProfile?.leaveDates?.length > 0 && (
+                    <div className="bg-white rounded-xl shadow-md p-6">
+                      <h2 className="text-xl font-semibold text-gray-800 mb-4">
+                        Scheduled Leave Dates
+                      </h2>
+                      <div className="flex flex-wrap gap-2">
+                        {doctorProfile.leaveDates.map((date) => (
+                          <span
+                            key={date}
+                            className="px-3 py-1 bg-amber-100 text-amber-800 rounded-full text-sm font-medium">
+                            {date}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-sm text-gray-500 mt-3">
+                        Patients cannot book appointments on these dates.
+                      </p>
                     </div>
                   )}
                 </div>
@@ -556,6 +635,46 @@ const DoctorAvailability = () => {
                   <p className="text-xs text-gray-500 mt-2">
                     Select days you're not available
                   </p>
+                </div>
+                <div className="mt-8 pt-6 border-t border-zinc-200">
+                  <h3 className="text-lg font-medium text-gray-800 mb-2">
+                    Specific Leave Dates
+                  </h3>
+                  <p className="text-sm text-gray-500 mb-4">
+                    Add one-off holidays or leave days. Patients will not be able to book these dates.
+                  </p>
+                  <div className="flex flex-wrap gap-3 items-center">
+                    <input
+                      type="date"
+                      value={leaveDateInput}
+                      onChange={(e) => setLeaveDateInput(e.target.value)}
+                      className="px-3 py-2 border border-zinc-200 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={addLeaveDate}
+                      className="bg-amber-100 hover:bg-amber-200 text-amber-800 px-4 py-2 rounded-lg font-medium">
+                      Add Leave Date
+                    </button>
+                  </div>
+                  {availabilityForm.leaveDates.length > 0 && (
+                    <ul className="mt-4 flex flex-wrap gap-2">
+                      {availabilityForm.leaveDates.map((date) => (
+                        <li
+                          key={date}
+                          className="flex items-center gap-2 px-3 py-1 bg-amber-50 border border-amber-200 rounded-full text-sm">
+                          <span>{date}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeLeaveDate(date)}
+                            aria-label={`Remove leave date ${date}`}
+                            className="text-red-600 hover:text-red-800 font-bold">
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             )}

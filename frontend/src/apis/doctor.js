@@ -26,7 +26,12 @@ export const updateProfessionalInfo = async (id, professionalForm) => {
       error?.response?.data?.message ||
       error?.message ||
       "Error doctor profile";
-    throw new Error(backendMessage);
+    const conflictDates = error?.response?.data?.conflictDates;
+    throw new Error(
+      conflictDates?.length
+        ? `${backendMessage} Dates: ${conflictDates.join(", ")}`
+        : backendMessage
+    );
   }
 };
 

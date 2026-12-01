@@ -178,12 +178,15 @@ const BookAppointmentModal = ({
               if (current.isBefore(dayjs().startOf("day"), "day")) return true;
 
               const day = current.format("dddd");
+              if (doctor?.leaveDates?.includes(current.format("YYYY-MM-DD"))) {
+                return true;
+              }
               return doctor?.daysOff?.includes(day) ||
                 !doctor?.availability?.some((schedule) => {
                   if (schedule.day !== day) return false;
-                const start = toMinutes(schedule.startTime);
-                const end = toMinutes(schedule.endTime);
-                return start !== null && end !== null && end - start >= 30;
+                  const start = toMinutes(schedule.startTime);
+                  const end = toMinutes(schedule.endTime);
+                  return start !== null && end !== null && end - start >= 30;
                 });
             }}
             onChange={(date) => {
@@ -191,7 +194,13 @@ const BookAppointmentModal = ({
               form.setFieldValue("slotId", undefined);
               if (!date) return;
               const weekday = date.format("dddd");
-              if (doctor?.daysOff?.includes(weekday)) {
+              const dateString = date.format("YYYY-MM-DD");
+              if (doctor?.leaveDates?.includes(dateString)) {
+                Modal.error({
+                  title: "Doctor is Unavailable",
+                  content: "Doctor is on leave on this date. Please choose another date.",
+                });
+              } else if (doctor?.daysOff?.includes(weekday)) {
                 Modal.error({
                   title: "Doctor is Unavailable",
                   content: `Doctor is off on ${weekday}. Please choose another date.`,

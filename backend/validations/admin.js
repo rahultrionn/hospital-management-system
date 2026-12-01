@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dateString } from "./common.js";
 
 /**
  * Admin validation schemas
@@ -13,6 +14,14 @@ export const adminSchemas = {
   notApproveDoctor: {
     params: z.object({
       id: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid doctor ID format"),
+    }),
+  },
+  updateDoctorLeaveDates: {
+    params: z.object({
+      id: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid doctor ID format"),
+    }),
+    body: z.object({
+      leaveDates: z.array(dateString).max(200),
     }),
   },
   

@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Tabs, Table, Button, Empty, Spin, message, Modal, Descriptions } from "antd";
 import { Search } from "lucide-react";
-import { allDoctors, approveDoctor, rejectDoctor } from "../../apis/admin";
+import {
+  allDoctors,
+  approveDoctor,
+  rejectDoctor,
+  updateDoctorLeaveDates,
+} from "../../apis/admin";
 
 const AllDoctors = () => {
   const [doctors, setDoctors] = useState([]);
@@ -12,6 +17,8 @@ const AllDoctors = () => {
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [leaveDateInput, setLeaveDateInput] = useState("");
+  const [savingLeaveDates, setSavingLeaveDates] = useState(false);
 
   const fetchDoctors = async () => {
     setLoading(true);
@@ -52,6 +59,48 @@ const AllDoctors = () => {
       fetchDoctors();
     } catch (err) {
       message.error(err.response?.data?.message || "Error rejecting doctor");
+    }
+  };
+
+  const addLeaveDate = () => {
+    if (!leaveDateInput) {
+      message.error("Choose a date to mark as leave");
+      return;
+    }
+    const leaveDates = selectedDoctor?.leaveDates || [];
+    if (leaveDates.includes(leaveDateInput)) {
+      message.error("This date is already marked as leave");
+      return;
+    }
+    setSelectedDoctor({
+      ...selectedDoctor,
+      leaveDates: [...leaveDates, leaveDateInput].sort(),
+    });
+    setLeaveDateInput("");
+  };
+
+  const saveLeaveDates = async () => {
+    if (!selectedDoctor) return;
+    setSavingLeaveDates(true);
+    try {
+      const { doctor } = await updateDoctorLeaveDates(
+        selectedDoctor._id,
+        selectedDoctor.leaveDates || []
+      );
+      setSelectedDoctor((current) => ({
+        ...current,
+        leaveDates: doctor.leaveDates || [],
+      }));
+      setDoctors((current) =>
+        current.map((item) =>
+          item._id === doctor._id ? { ...item, leaveDates: doctor.leaveDates } : item
+        )
+      );
+      message.success("Doctor leave dates updated");
+    } catch (err) {
+      message.error(err.message || "Error updating doctor leave dates");
+    } finally {
+      setSavingLeaveDates(false);
     }
   };
 
@@ -227,6 +276,54 @@ const AllDoctors = () => {
               {selectedDoctor.daysOff?.join(", ") || "None"}
             </Descriptions.Item>
           </Descriptions>
+        )}
+        {selectedDoctor && (
+          <div className="mt-5">
+            <h3 className="font-semibold text-gray-800 mb-2">Manage Specific Leave Dates</h3>
+            <p className="text-sm text-gray-500 mb-3">
+              Patients cannot book the selected doctor on these dates. Leave dates with pending or confirmed appointments cannot be saved.
+            </p>
+            <div className="flex flex-wrap gap-2 items-center">
+              <input
+                type="date"
+                value={leaveDateInput}
+                onChange={(e) => setLeaveDateInput(e.target.value)}
+                className="px-3 py-2 border border-zinc-200 rounded-lg"
+              />
+              <Button onClick={addLeaveDate}>Add Date</Button>
+            </div>
+            {(selectedDoctor.leaveDates || []).length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {selectedDoctor.leaveDates.map((date) => (
+                  <li
+                    key={date}
+                    className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 text-sm">
+                    <span>{date}</span>
+                    <Button
+                      size="small"
+                      danger
+                      onClick={() =>
+                        setSelectedDoctor((current) => ({
+                          ...current,
+                          leaveDates: current.leaveDates.filter(
+                            (leaveDate) => leaveDate !== date
+                          ),
+                        }))
+                      }>
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button
+              type="primary"
+              className="mt-4"
+              loading={savingLeaveDates}
+              onClick={saveLeaveDates}>
+              Save Leave Dates
+            </Button>
+          </div>
         )}
       </Modal>
 

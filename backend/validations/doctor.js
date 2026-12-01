@@ -69,6 +69,7 @@ export const doctorSchemas = {
         updatedAvailability,
       ]).optional(),
       daysOff: z.array(z.enum(days)).optional(),
+      leaveDates: z.array(dateString).max(200).optional(),
     }).refine((data) => Object.keys(data).length > 0, {
       message: "At least one field must be provided",
     }),

@@ -66,6 +66,10 @@ const doctorSchema = new mongoose.Schema(
         ],
       },
     ],
+    leaveDates: {
+      type: [String],
+      default: [],
+    },
 
     isApproved: {
       type: Boolean,
