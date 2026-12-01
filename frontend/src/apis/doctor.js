@@ -27,10 +27,18 @@ export const updateProfessionalInfo = async (id, professionalForm) => {
       error?.message ||
       "Error doctor profile";
     const conflictDates = error?.response?.data?.conflictDates;
+    const conflictAppointments = error?.response?.data?.conflictAppointments;
+    const appointmentDetails = conflictAppointments?.length
+      ? ` Appointments: ${conflictAppointments
+          .map(({ date, startTime, endTime }) =>
+            `${date}${startTime && endTime ? ` (${startTime}-${endTime})` : ""}`
+          )
+          .join(", ")}`
+      : "";
     throw new Error(
-      conflictDates?.length
-        ? `${backendMessage} Dates: ${conflictDates.join(", ")}`
-        : backendMessage
+      `${backendMessage}${appointmentDetails}${
+        conflictDates?.length ? ` Dates: ${conflictDates.join(", ")}` : ""
+      }`
     );
   }
 };

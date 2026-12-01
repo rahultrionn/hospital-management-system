@@ -1,4 +1,4 @@
-import moment from "moment";
+import moment from "moment-timezone";
 import { Doctor } from "../models/Doctor.js";
 import { User } from "../models/User.js";
 import { Patient } from "../models/Patient.js";
@@ -220,52 +220,77 @@ export const updateDoctorProfile = async (req, res, next) => {
       const nextAvailability = updates.availability ?? doctor.availability;
       const nextDaysOff = updates.daysOff ?? doctor.daysOff;
       const nextLeaveDates = updates.leaveDates ?? doctor.leaveDates ?? [];
+      const now = moment.tz("Asia/Kolkata");
+      const today = now.format("YYYY-MM-DD");
       const activeAppointments = await Appointment.find({
         doctor: doctor._id,
-        date: { $gte: moment.utc().startOf("day").toDate() },
+        date: { $gte: moment.utc().subtract(1, "day").startOf("day").toDate() },
         status: { $in: ["pending", "confirmed"] },
       }).select("date startTime endTime");
 
-      const conflictDates = [...new Set(
-        activeAppointments
-          .filter((appointment) => {
-            const appointmentDate = moment.utc(appointment.date);
-            const dateString = appointmentDate.format("YYYY-MM-DD");
-            const day = appointmentDate.format("dddd");
-            if (nextLeaveDates.includes(dateString) || nextDaysOff.includes(day)) {
-              return true;
-            }
+      const conflicts = activeAppointments.filter((appointment) => {
+        const appointmentDate = moment.utc(appointment.date);
+        const dateString = appointmentDate.format("YYYY-MM-DD");
+        if (dateString < today) return false;
+        if (dateString === today && appointment.startTime) {
+          const appointmentStart = moment.tz(
+            `${dateString} ${appointment.startTime}`,
+            ["YYYY-MM-DD HH:mm", "YYYY-MM-DD h:mm A"],
+            "Asia/Kolkata"
+          );
+          if (appointmentStart.isValid() && !appointmentStart.isAfter(now)) {
+            return false;
+          }
+        } else if (dateString === today && !appointment.startTime) {
+          return false;
+        }
 
-            const dayPeriods = nextAvailability.filter((period) => period.day === day);
-            if (dayPeriods.length === 0) return true;
-            if (!appointment.startTime || !appointment.endTime) {
-              const currentDayPeriods = doctor.availability.filter(
-                (period) => period.day === day
-              );
-              return currentDayPeriods.length !== dayPeriods.length ||
-                currentDayPeriods.some((currentPeriod) =>
-                  !dayPeriods.some((nextPeriod) =>
-                    nextPeriod.startTime === currentPeriod.startTime &&
-                    nextPeriod.endTime === currentPeriod.endTime
-                  )
-                );
-            }
+        const day = appointmentDate.format("dddd");
+        if (nextLeaveDates.includes(dateString) || nextDaysOff.includes(day)) {
+          return true;
+        }
 
-            return !dayPeriods.some((period) =>
-              resolveAppointmentInterval(
-                period,
-                appointment.startTime,
-                appointment.endTime
+        const dayPeriods = nextAvailability.filter((period) => period.day === day);
+        if (dayPeriods.length === 0) return true;
+        if (!appointment.startTime || !appointment.endTime) {
+          const currentDayPeriods = doctor.availability.filter(
+            (period) => period.day === day
+          );
+          return currentDayPeriods.length !== dayPeriods.length ||
+            currentDayPeriods.some((currentPeriod) =>
+              !dayPeriods.some((nextPeriod) =>
+                nextPeriod.startTime === currentPeriod.startTime &&
+                nextPeriod.endTime === currentPeriod.endTime
               )
             );
-          })
-          .map((appointment) => moment.utc(appointment.date).format("YYYY-MM-DD"))
-      )];
+        }
 
-      if (conflictDates.length > 0) {
+        return !dayPeriods.some((period) =>
+          resolveAppointmentInterval(
+            period,
+            appointment.startTime,
+            appointment.endTime
+          )
+        );
+      });
+
+      if (conflicts.length > 0) {
+        const conflictAppointments = [...new Map(
+          conflicts.map((appointment) => {
+            const date = moment.utc(appointment.date).format("YYYY-MM-DD");
+            return [
+              `${date}-${appointment.startTime}-${appointment.endTime}`,
+              {
+                date,
+                startTime: appointment.startTime,
+                endTime: appointment.endTime,
+              },
+            ];
+          })
+        ).values()];
         return res.status(409).json({
           message: "Working hours cannot be changed because appointments would fall outside the new schedule. Reschedule or cancel those appointments first.",
-          conflictDates,
+          conflictAppointments,
         });
       }
     }
