@@ -344,7 +344,9 @@ export const getAvailableSeatsForDoctor = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: "Available slots fetched successfully",
+      message: slots.length > 0
+        ? "Available slots fetched successfully"
+        : "All appointment times are booked for this date",
       slots,
     });
   } catch (error) {

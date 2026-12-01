@@ -17,6 +17,22 @@ import localeData from "dayjs/plugin/localeData";
 dayjs.extend(weekday);
 dayjs.extend(localeData);
 
+const toMinutes = (time) => {
+  const match = time?.match(/^(\d{1,2}):([0-5]\d)\s*(am|pm)?$/i);
+  if (!match) return null;
+
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3]?.toLowerCase();
+  if (meridiem) {
+    if (hours < 1 || hours > 12) return null;
+    hours = (hours % 12) + (meridiem === "pm" ? 12 : 0);
+  } else if (hours > 23) {
+    return null;
+  }
+  return hours * 60 + minutes;
+};
+
 const BookAppointmentModal = ({
   visible,
   onCancel,
@@ -29,7 +45,9 @@ const BookAppointmentModal = ({
   const [selectedDate, setSelectedDate] = useState(null);
   const [availableHourlySlots, setAvailableHourlySlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [availabilityMessage, setAvailabilityMessage] = useState("");
   const selectedDateString = selectedDate?.format("YYYY-MM-DD");
+  const selectedSlotValue = Form.useWatch("slotId", form);
 
   useEffect(() => {
     if (mode === "reschedule" && appointment) {
@@ -45,6 +63,7 @@ const BookAppointmentModal = ({
   useEffect(() => {
     if (!doctor?._id || !selectedDateString) {
       setAvailableHourlySlots([]);
+      setAvailabilityMessage("");
       setSlotsLoading(false);
       return;
     }
@@ -52,13 +71,18 @@ const BookAppointmentModal = ({
     let active = true;
     setSlotsLoading(true);
     setAvailableHourlySlots([]);
+    setAvailabilityMessage("");
     getAvailableSeatsForDoctor(doctor._id, selectedDateString)
       .then((response) => {
-        if (active) setAvailableHourlySlots(response.slots || []);
+        if (active) {
+          setAvailableHourlySlots(response.slots || []);
+          setAvailabilityMessage(response.message || "");
+        }
       })
       .catch((error) => {
         if (active) {
           setAvailableHourlySlots([]);
+          setAvailabilityMessage("Could not load available times. Please try again.");
           message.error(error.message || "Failed to fetch available times");
         }
       })
@@ -149,9 +173,19 @@ const BookAppointmentModal = ({
           <DatePicker
             className="w-full"
             format="YYYY-MM-DD"
-            disabledDate={(current) =>
-              current && current.isBefore(dayjs().startOf("day"), "day")
-            }
+            disabledDate={(current) => {
+              if (!current) return false;
+              if (current.isBefore(dayjs().startOf("day"), "day")) return true;
+
+              const day = current.format("dddd");
+              return doctor?.daysOff?.includes(day) ||
+                !doctor?.availability?.some((schedule) => {
+                  if (schedule.day !== day) return false;
+                const start = toMinutes(schedule.startTime);
+                const end = toMinutes(schedule.endTime);
+                return start !== null && end !== null && end - start >= 60;
+                });
+            }}
             onChange={(date) => {
               setSelectedDate(date);
               form.setFieldValue("slotId", undefined);
@@ -192,7 +226,7 @@ const BookAppointmentModal = ({
               </Form.Item>
             ) : (
               <p className="mb-4 text-sm text-gray-500">
-                No one-hour appointment slots are available on this day.
+                {availabilityMessage || "No one-hour appointment slots are available on this date."}
               </p>
             )}
           </>
@@ -206,6 +240,12 @@ const BookAppointmentModal = ({
           <Button
             type="primary"
             htmlType="submit"
+            disabled={
+              !selectedDate ||
+              slotsLoading ||
+              availableHourlySlots.length === 0 ||
+              !selectedSlotValue
+            }
             className="bg-emerald-500 hover:bg-emerald-600 border-none w-full">
             {mode === "book" ? "Confirm Booking" : "Confirm Reschedule"}
           </Button>
