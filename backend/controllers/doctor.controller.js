@@ -1,0 +1,302 @@
+import moment from "moment";
+import { Doctor } from "../models/Doctor.js";
+import { User } from "../models/User.js";
+import { Patient } from "../models/Patient.js";
+import { Appointment } from "../models/Appointment.js";
+import { sendEmail } from "../utils/sendEmail.js";
+
+const DAYS_MAP = {
+  mon: "Monday",
+  tue: "Tuesday",
+  wed: "Wednesday",
+  thu: "Thursday",
+  fri: "Friday",
+  sat: "Saturday",
+  sun: "Sunday",
+};
+
+const ALL_DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+const parseAvailability = (text) => {
+  const slots = [];
+  const dayKeys = Object.keys(DAYS_MAP);
+  const dayIndex = (value) => {
+    const normalized = value.trim().toLowerCase().replace(/\.$/, "");
+    return dayKeys.findIndex((key) => normalized === key || normalized.startsWith(DAYS_MAP[key].toLowerCase()));
+  };
+  const to24Hour = (value) => {
+    const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i);
+    if (!match) return null;
+    let hour = Number(match[1]);
+    const minute = Number(match[2]);
+    const meridiem = match[3]?.toLowerCase();
+    if (minute > 59 || (meridiem ? hour < 1 || hour > 12 : hour > 23)) return null;
+    if (meridiem) hour = (hour % 12) + (meridiem === "pm" ? 12 : 0);
+    return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  };
+
+  const entries = text.split(";").map((entry) => entry.trim().replace(/[–—]/g, "-"));
+  for (const entry of entries) {
+    const match = entry.match(/^(.+?)\s+(\d{1,2}:\d{2}\s*(?:am|pm)?)\s*-\s*(\d{1,2}:\d{2}\s*(?:am|pm)?)$/i);
+    if (!match) continue;
+
+    const daysPart = match[1].trim().replace(/[,;]$/, "");
+    const startTime = to24Hour(match[2]);
+    const endTime = to24Hour(match[3]);
+    if (!startTime || !endTime || startTime >= endTime) continue;
+
+    let indices = [];
+    if (daysPart.includes("-")) {
+      const [startDay, endDay] = daysPart.split("-");
+      const startIndex = dayIndex(startDay);
+      const endIndex = dayIndex(endDay);
+      if (startIndex >= 0 && endIndex >= startIndex) {
+        indices = dayKeys.slice(startIndex, endIndex + 1).map((_, index) => startIndex + index);
+      }
+    } else {
+      indices = daysPart.split(/[,/]+/).map(dayIndex).filter((index) => index >= 0);
+    }
+
+    [...new Set(indices)].forEach((index) => {
+      const dayKey = dayKeys[index];
+      slots.push({ day: DAYS_MAP[dayKey], startTime, endTime });
+    });
+  }
+
+  return slots;
+};
+
+
+export const createDoctorProfile = async (req, res, next) => {
+  try {
+    const {
+      specialization,
+      experience,
+      consultationFee,
+      clinicAddress,
+      availability,
+    } = req.body;
+
+    if (
+      !specialization ||
+      experience === undefined ||
+      consultationFee === undefined ||
+      !clinicAddress ||
+      !availability
+    ) {
+      return res.status(400).json({ message: "All fields are required" });
+    }
+
+    const existingProfile = await Doctor.findOne({ user: req.user._id });
+    if (existingProfile) {
+      return res.status(400).json({ message: "Doctor profile already exists" });
+    }
+
+    const structuredAvailability = parseAvailability(availability);
+
+    if (structuredAvailability.length === 0) {
+      return res.status(400).json({ message: "Invalid availability format" });
+    }
+
+    const selectedDays = structuredAvailability.map((slot) => slot.day);
+    const daysOff = ALL_DAYS.filter((d) => !selectedDays.includes(d));
+
+    const newDoctor = new Doctor({
+      user: req.user._id,
+      specialization,
+      experience,
+      consultationFee,
+      clinicAddress,
+      availability: structuredAvailability,
+      daysOff,
+    });
+
+    await newDoctor.save();
+
+    sendEmail({
+      to: req.user.email,
+      subject: "Doctor Profile Created",
+      html: `<p>Your doctor profile is created and pending approval.</p>`,
+    }).catch((err) => console.error("Email failed:", err));
+
+    res.status(201).json({
+      message: "Doctor profile created successfully",
+      doctor: newDoctor,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+export const updateDoctorProfile = async (req, res, next) => {
+  try {
+    const doctorId = req.params.id;
+    const updates = req.body;
+
+    const doctor = await Doctor.findById(doctorId);
+    if (!doctor) {
+      return res.status(404).json({ message: "Doctor not found" });
+    }
+
+    if (doctor.user.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Unauthorized action" });
+    }
+
+    const updatedDoctor = await Doctor.findByIdAndUpdate(doctorId, updates, {
+      new: true,
+    });
+
+    res.status(200).json({
+      message: "Doctor profile updated successfully",
+      doctor: updatedDoctor,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+export const deleteDoctorProfileAndAccount = async (req, res, next) => {
+  try {
+    const doctorId = req.params.id;
+
+    const doctor = await Doctor.findById(doctorId);
+    if (!doctor) {
+      return res.status(400).json({ message: "Doctor not found" });
+    }
+
+    if (doctor.user.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Unauthorized action" });
+    }
+
+    await Doctor.findByIdAndDelete(doctorId);
+    await User.findByIdAndDelete(doctor.user);
+
+    res.status(200).json({
+      message: "Doctor profile and user account deleted successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+export const listAllDoctors = async (req, res, next) => {
+  try {
+    const doctors = await Doctor.find({ isApproved: true }).populate(
+      "user",
+      "name email phone"
+    );
+    res.status(200).json({ doctors });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+export const listDoctorsWithFilters = async (req, res, next) => {
+  try {
+    const { specialization, minFee, maxFee, minExperience, maxExperience } =
+      req.body;
+
+    let filter = { isApproved: true };
+
+    if (specialization) {
+      filter.specialization = specialization;
+    }
+
+    if (minFee || maxFee) {
+      filter.consultationFee = {};
+      if (minFee) filter.consultationFee.$gte = Number(minFee);
+      if (maxFee) filter.consultationFee.$lte = Number(maxFee);
+    }
+
+    if (minExperience || maxExperience) {
+      filter.experience = {};
+      if (minExperience) filter.experience.$gte = Number(minExperience);
+      if (maxExperience) filter.experience.$lte = Number(maxExperience);
+    }
+
+    const doctors = await Doctor.find(filter).populate("user", "name email");
+
+    res.status(200).json({ message: "doctors find successful", doctors });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+export const getAvailableSeatsForDoctor = async (req, res, next) => {
+  try {
+    const doctorId = req.params.id;
+    const date = req.query.date;
+
+    if (!doctorId) {
+      return res.status(400).json({ message: "Doctor ID is required" });
+    }
+    if (!date) {
+      return res.status(400).json({ message: "Date is required" });
+    }
+
+    const doctor = await Doctor.findById(doctorId);
+    if (!doctor) {
+      return res.status(404).json({ message: "Doctor not found" });
+    }
+
+    const selectedDate = moment(date).startOf("day");
+    const dayOfWeek = selectedDate.format("dddd");
+
+    if (doctor.daysOff.some((d) => moment(d).isSame(selectedDate, "day"))) {
+      return res.status(200).json({
+        success: true,
+        message: "Doctor is off on this date",
+        slots: [],
+      });
+    }
+
+    const availability = doctor.availability.find((a) => a.day === dayOfWeek);
+    if (!availability) {
+      return res.status(200).json({
+        success: true,
+        message: `Doctor is not available on ${dayOfWeek}s`,
+        slots: [],
+      });
+    }
+
+    const bookedCount = await Appointment.countDocuments({
+      doctor: doctorId,
+      date: selectedDate.toDate(),
+      status: { $in: ["pending", "confirmed"] },
+    });
+
+    const remainingSeats = availability.maxPatientsPerDay - bookedCount;
+
+    res.status(200).json({
+      success: true,
+      message: "Available slots fetched successfully",
+      slots:
+        remainingSeats > 0
+          ? [
+              {
+                date: selectedDate.toDate(),
+                day: dayOfWeek,
+                startTime: availability.startTime,
+                endTime: availability.endTime,
+                remainingSeats,
+              },
+            ]
+          : [],
+    });
+  } catch (error) {
+    next(error);
+  }
+};
