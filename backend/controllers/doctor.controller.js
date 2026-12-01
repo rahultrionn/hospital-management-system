@@ -7,6 +7,7 @@ import { sendEmail } from "../utils/sendEmail.js";
 import {
   getAppointmentIntervals,
   getRemainingSeatsForInterval,
+  resolveAppointmentInterval,
 } from "../utils/appointmentSlots.js";
 
 const DAYS_MAP = {
@@ -210,6 +211,60 @@ export const updateDoctorProfile = async (req, res, next) => {
         )];
         return res.status(409).json({
           message: "You have pending or confirmed appointments on selected leave dates.",
+          conflictDates,
+        });
+      }
+    }
+
+    if (updates.availability || updates.daysOff) {
+      const nextAvailability = updates.availability ?? doctor.availability;
+      const nextDaysOff = updates.daysOff ?? doctor.daysOff;
+      const nextLeaveDates = updates.leaveDates ?? doctor.leaveDates ?? [];
+      const activeAppointments = await Appointment.find({
+        doctor: doctor._id,
+        date: { $gte: moment.utc().startOf("day").toDate() },
+        status: { $in: ["pending", "confirmed"] },
+      }).select("date startTime endTime");
+
+      const conflictDates = [...new Set(
+        activeAppointments
+          .filter((appointment) => {
+            const appointmentDate = moment.utc(appointment.date);
+            const dateString = appointmentDate.format("YYYY-MM-DD");
+            const day = appointmentDate.format("dddd");
+            if (nextLeaveDates.includes(dateString) || nextDaysOff.includes(day)) {
+              return true;
+            }
+
+            const dayPeriods = nextAvailability.filter((period) => period.day === day);
+            if (dayPeriods.length === 0) return true;
+            if (!appointment.startTime || !appointment.endTime) {
+              const currentDayPeriods = doctor.availability.filter(
+                (period) => period.day === day
+              );
+              return currentDayPeriods.length !== dayPeriods.length ||
+                currentDayPeriods.some((currentPeriod) =>
+                  !dayPeriods.some((nextPeriod) =>
+                    nextPeriod.startTime === currentPeriod.startTime &&
+                    nextPeriod.endTime === currentPeriod.endTime
+                  )
+                );
+            }
+
+            return !dayPeriods.some((period) =>
+              resolveAppointmentInterval(
+                period,
+                appointment.startTime,
+                appointment.endTime
+              )
+            );
+          })
+          .map((appointment) => moment.utc(appointment.date).format("YYYY-MM-DD"))
+      )];
+
+      if (conflictDates.length > 0) {
+        return res.status(409).json({
+          message: "Working hours cannot be changed because appointments would fall outside the new schedule. Reschedule or cancel those appointments first.",
           conflictDates,
         });
       }

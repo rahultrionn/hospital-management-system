@@ -193,6 +193,23 @@ const DoctorAvailability = () => {
     });
   };
 
+  const applySplitShiftTemplate = (day) => {
+    setAvailabilityForm((prev) => ({
+      ...prev,
+      daysOff: prev.daysOff.filter((dayOff) => dayOff !== day),
+      weeklySchedule: {
+        ...prev.weeklySchedule,
+        [day]: {
+          isActive: true,
+          slots: [
+            { startTime: "10:00", endTime: "14:00", maxPatientsPerSlot: 4 },
+            { startTime: "16:00", endTime: "20:00", maxPatientsPerSlot: 4 },
+          ],
+        },
+      },
+    }));
+  };
+
   const removeTimeSlot = (day, slotIndex) => {
     setAvailabilityForm((prev) => ({
       ...prev,
@@ -332,7 +349,7 @@ const DoctorAvailability = () => {
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Doctor Availability</h1>
             <p className="text-slate-500 text-sm mt-1">
-              Set split working periods (for example, 10 AM-2 PM and 4 PM-8 PM) and manage one-off leave dates.
+              Set the exact hours patients may book. Breaks between working periods stay unavailable.
             </p>
           </div>
           {!isEditing && (
@@ -520,16 +537,28 @@ const DoctorAvailability = () => {
                             </span>
                           )}
                         </div>
-                        {availabilityForm.weeklySchedule[day].isActive && (
+                        <div className="flex flex-wrap gap-2">
                           <button
-                            onClick={() => addTimeSlot(day)}
-                            className="text-sm bg-emerald-100 text-emerald-700 px-3 py-1 rounded hover:bg-emerald-200 transition">
-                            Add Working Period
+                            type="button"
+                            onClick={() => applySplitShiftTemplate(day)}
+                            className="text-sm bg-sky-100 text-sky-700 px-3 py-1 rounded hover:bg-sky-200 transition">
+                            Set 10 AM-2 PM + 4 PM-8 PM
                           </button>
-                        )}
+                          {availabilityForm.weeklySchedule[day].isActive && (
+                            <button
+                              type="button"
+                              onClick={() => addTimeSlot(day)}
+                              className="text-sm bg-emerald-100 text-emerald-700 px-3 py-1 rounded hover:bg-emerald-200 transition">
+                              Add Working Period
+                            </button>
+                          )}
+                        </div>
                       </div>
                       {availabilityForm.weeklySchedule[day].isActive && (
                         <div className="space-y-2 ml-8">
+                          <p className="text-xs text-gray-500">
+                            Only times inside these periods can be booked. Gaps (such as a lunch break) are unavailable.
+                          </p>
                           {availabilityForm.weeklySchedule[day].slots.length ===
                           0 ? (
                             <p className="text-gray-500 italic text-sm">
