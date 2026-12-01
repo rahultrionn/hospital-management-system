@@ -41,11 +41,14 @@ export const dbConnection = async () => {
         name: "Admin",
         email: adminEmail,
         password: hashedPassword,
-        phone: "03000000000",
         role: "admin",
         emailVerified: true,
       });
       console.log(`Auto-seeded default Admin account: ${adminEmail}`);
+    } else if (existingAdmin.phone === "03000000000") {
+      existingAdmin.phone = "";
+      await existingAdmin.save();
+      console.log("Removed a legacy non-Indian placeholder admin phone number.");
     } else {
       console.log(`Admin account ${adminEmail} verified.`);
     }

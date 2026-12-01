@@ -1,6 +1,7 @@
 import { Doctor } from "../models/Doctor.js";
 import { User } from "../models/User.js";
 import { Patient } from "../models/Patient.js";
+import { isIndianPhoneNumber } from "../utils/indianPhone.js";
 
 
 export const updateUser = async (req, res, next) => {
@@ -13,10 +14,7 @@ export const updateUser = async (req, res, next) => {
       return res.status(404).json({ message: "user profile not found" });
     }
 
-    // Phone number validation for India (+91) only
-    const indiaRegex = /^((\+91)|0)?[6-9][0-9]{9}$/;
-
-    if (phone && !indiaRegex.test(phone)) {
+    if (phone && !isIndianPhoneNumber(phone)) {
       return res.status(400).json({
         success: false,
         message: "Enter a valid Indian phone number (e.g., 9876543210, +919876543210, or 09876543210)",

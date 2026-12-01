@@ -251,8 +251,9 @@ const Signup = () => {
               <input
                 name="phone"
                 autoComplete="off"
-                type="text"
-                placeholder="Phone Number"
+                type="tel"
+                inputMode="tel"
+                placeholder="Indian mobile number (+91 optional)"
                 className="w-full outline-none text-gray-700"
                 value={formData.phone}
                 onChange={handleChange}

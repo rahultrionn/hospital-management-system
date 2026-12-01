@@ -232,7 +232,7 @@ const Landing = () => {
             <h4 className="font-bold text-white mb-3 text-xs uppercase tracking-wider">Clinical Hours & Contact</h4>
             <div className="space-y-2 text-xs">
               <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5 text-emerald-500" /> Outpatient Clinics: Mon - Sun (8am - 8pm)</div>
-              <div className="flex items-center gap-2"><Phone className="w-3.5 h-3.5 text-emerald-500" /> Helpline: +92-3070888643</div>
+              <div className="flex items-center gap-2"><Phone className="w-3.5 h-3.5 text-emerald-500" /> For assistance, contact the hospital reception.</div>
             </div>
           </div>
 

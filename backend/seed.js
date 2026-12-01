@@ -11,7 +11,6 @@ const ADMIN = {
   name: "Admin",
   email: process.env.ADMIN_EMAIL || "admin@hms.com",
   password: process.env.ADMIN_PASSWORD || "",
-  phone: "03000000000",
   role: "admin",
   emailVerified: true,
 };
@@ -23,7 +22,7 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true },
     emailVerified: { type: Boolean, default: true },
     role:     { type: String, enum: ["patient", "doctor", "admin"], default: "patient" },
-    phone:    { type: String, required: true },
+    phone:    { type: String, default: "" },
   },
   { timestamps: true }
 );
@@ -39,6 +38,11 @@ const seed = async () => {
     const existing = await User.findOne({ email: ADMIN.email });
 
     if (existing) {
+      if (existing.phone === "03000000000") {
+        existing.phone = "";
+        await existing.save();
+        console.log("Removed a legacy non-Indian placeholder admin phone number.");
+      }
       if (existing.role !== "admin") {
         existing.role = "admin";
         await existing.save();

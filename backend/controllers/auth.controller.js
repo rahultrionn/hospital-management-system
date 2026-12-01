@@ -7,6 +7,7 @@ import { Patient } from "../models/Patient.js";
 import { Doctor } from "../models/Doctor.js";
 import jwt from "jsonwebtoken";
 import { decryptTotpSecret, encryptTotpSecret, generateTotpSecret, verifyTotp } from "../utils/totp.js";
+import { isIndianPhoneNumber } from "../utils/indianPhone.js";
 
 const verificationTokenHash = (token) => createHash("sha256").update(token).digest("hex");
 const verificationMessage = "If this email can be registered, a verification link will be sent. Check your inbox.";
@@ -46,10 +47,7 @@ export const SignUpUser = async (req, res, next) => {
       });
     }
 
-    // Phone number validation for India (+91) only
-    const indiaRegex = /^((\+91)|0)?[6-9][0-9]{9}$/;
-    
-    if (!indiaRegex.test(phone)) {
+    if (!isIndianPhoneNumber(phone)) {
       return res.status(400).json({
         success: false,
         message: "Enter a valid Indian phone number (e.g., 9876543210, +919876543210, or 09876543210)",

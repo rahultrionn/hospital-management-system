@@ -269,12 +269,12 @@ const PatientProfile = () => {
                     <div>
                       <label className="text-xs font-semibold text-slate-600 block mb-1.5">Phone Number</label>
                       <input
-                        type="text"
+                        type="tel"
                         name="phone"
                         value={personalForm.phone}
                         onChange={handlePersonalChange}
+                        placeholder="Indian mobile number (+91 optional)"
                         className="w-full px-3 py-2 border border-zinc-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-zinc-800 focus:border-zinc-800 transition-shadow"
-                        placeholder="Phone"
                       />
                     </div>
                     <div>

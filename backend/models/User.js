@@ -14,7 +14,7 @@ const userSchema = new mongoose.Schema(
       enum: ["patient", "doctor", "admin"],
       default: "patient",
     },
-    phone: { type: String, required: true},
+    phone: { type: String, default: "" },
     twoFactorEnabled: { type: Boolean, default: false },
     twoFactorSecret: { type: String, select: false },
     pendingTwoFactorSecret: { type: String, select: false },

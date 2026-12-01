@@ -131,11 +131,11 @@ const AdminProfile = () => {
             rules={[
               { required: true, message: "Please enter your phone number" },
               {
-                pattern: /^[0-9]{11}$/,
-                message: "Enter a valid 11-digit phone number",
+                pattern: /^((\+91)|0)?[6-9][0-9]{9}$/,
+                message: "Enter a valid Indian mobile number (10 digits, +91 optional)",
               },
             ]}>
-            <Input placeholder="Enter phone number" className="hover:border-zinc-800 focus:border-zinc-800 rounded-lg text-xs py-2" />
+            <Input type="tel" placeholder="Indian mobile number (+91 optional)" className="hover:border-zinc-800 focus:border-zinc-800 rounded-lg text-xs py-2" />
           </Form.Item>
         </Form>
       </Modal>

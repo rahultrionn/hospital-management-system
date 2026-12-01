@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { dateString } from "./common.js";
+import { INDIAN_PHONE_REGEX } from "../utils/indianPhone.js";
 
 /**
  * Admin validation schemas
@@ -30,7 +31,7 @@ export const adminSchemas = {
       name: z.string().min(2).max(100).optional(),
       email: z.string().email().optional(),
       phone: z.string().regex(
-        /^((\+91)|0)?[6-9][0-9]{9}$/,
+        INDIAN_PHONE_REGEX,
         "Enter a valid Indian phone number"
       ).optional(),
     }).refine((data) => Object.keys(data).length > 0, {
