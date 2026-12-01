@@ -22,7 +22,7 @@ const availabilitySchema = new mongoose.Schema({
     type: String,
     required: true,
   },
-  maxPatientsPerDay: { type: Number, default: 10 },
+  maxPatientsPerDay: { type: Number, default: 1 },
 });
 
 const doctorSchema = new mongoose.Schema(

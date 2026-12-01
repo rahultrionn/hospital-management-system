@@ -4,6 +4,10 @@ import { User } from "../models/User.js";
 import { Patient } from "../models/Patient.js";
 import { Appointment } from "../models/Appointment.js";
 import { sendEmail } from "../utils/sendEmail.js";
+import {
+  getHourlyIntervals,
+  timeIntervalsOverlap,
+} from "../utils/appointmentSlots.js";
 
 const DAYS_MAP = {
   mon: "Monday",
@@ -24,6 +28,24 @@ const ALL_DAYS = [
   "Saturday",
   "Sunday",
 ];
+
+const hasOverlappingAvailability = (availability) => {
+  const byDay = new Map();
+  for (const slot of availability) {
+    const daySlots = byDay.get(slot.day) || [];
+    daySlots.push(slot);
+    byDay.set(slot.day, daySlots);
+  }
+
+  return [...byDay.values()].some((daySlots) => {
+    const sortedSlots = [...daySlots].sort((a, b) =>
+      a.startTime.localeCompare(b.startTime)
+    );
+    return sortedSlots.some(
+      (slot, index) => index > 0 && slot.startTime < sortedSlots[index - 1].endTime
+    );
+  });
+};
 
 const parseAvailability = (text) => {
   const slots = [];
@@ -105,6 +127,9 @@ export const createDoctorProfile = async (req, res, next) => {
     if (structuredAvailability.length === 0) {
       return res.status(400).json({ message: "Invalid availability format" });
     }
+    if (hasOverlappingAvailability(structuredAvailability)) {
+      return res.status(400).json({ message: "Working periods cannot overlap" });
+    }
 
     const selectedDays = structuredAvailability.map((slot) => slot.day);
     const daysOff = ALL_DAYS.filter((d) => !selectedDays.includes(d));
@@ -140,7 +165,7 @@ export const createDoctorProfile = async (req, res, next) => {
 export const updateDoctorProfile = async (req, res, next) => {
   try {
     const doctorId = req.params.id;
-    const updates = req.body;
+    const updates = { ...req.body };
 
     const doctor = await Doctor.findById(doctorId);
     if (!doctor) {
@@ -149,6 +174,21 @@ export const updateDoctorProfile = async (req, res, next) => {
 
     if (doctor.user.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: "Unauthorized action" });
+    }
+
+    if (typeof updates.availability === "string") {
+      const structuredAvailability = parseAvailability(updates.availability);
+      if (structuredAvailability.length === 0) {
+        return res.status(400).json({ message: "Invalid availability format" });
+      }
+      if (hasOverlappingAvailability(structuredAvailability)) {
+        return res.status(400).json({ message: "Working periods cannot overlap" });
+      }
+      updates.availability = structuredAvailability;
+      if (!updates.daysOff) {
+        const selectedDays = structuredAvailability.map((slot) => slot.day);
+        updates.daysOff = ALL_DAYS.filter((day) => !selectedDays.includes(day));
+      }
     }
 
     const updatedDoctor = await Doctor.findByIdAndUpdate(doctorId, updates, {
@@ -255,7 +295,7 @@ export const getAvailableSeatsForDoctor = async (req, res, next) => {
     const selectedDate = moment(date).startOf("day");
     const dayOfWeek = selectedDate.format("dddd");
 
-    if (doctor.daysOff.some((d) => moment(d).isSame(selectedDate, "day"))) {
+    if (doctor.daysOff.includes(dayOfWeek)) {
       return res.status(200).json({
         success: true,
         message: "Doctor is off on this date",
@@ -263,8 +303,8 @@ export const getAvailableSeatsForDoctor = async (req, res, next) => {
       });
     }
 
-    const availability = doctor.availability.find((a) => a.day === dayOfWeek);
-    if (!availability) {
+    const availability = doctor.availability.filter((a) => a.day === dayOfWeek);
+    if (availability.length === 0) {
       return res.status(200).json({
         success: true,
         message: `Doctor is not available on ${dayOfWeek}s`,
@@ -272,29 +312,40 @@ export const getAvailableSeatsForDoctor = async (req, res, next) => {
       });
     }
 
-    const bookedCount = await Appointment.countDocuments({
+    const hourlyIntervals = availability.flatMap((schedule) =>
+      getHourlyIntervals(schedule.startTime, schedule.endTime).map((interval) => ({
+        ...interval,
+        schedule,
+      }))
+    );
+    const activeAppointments = await Appointment.find({
       doctor: doctorId,
       date: selectedDate.toDate(),
       status: { $in: ["pending", "confirmed"] },
-    });
-
-    const remainingSeats = availability.maxPatientsPerDay - bookedCount;
+    }).select("startTime endTime");
+    const slots = hourlyIntervals
+      .filter(({ startTime, endTime }) =>
+        !activeAppointments.some((appointment) =>
+          timeIntervalsOverlap(
+            appointment.startTime,
+            appointment.endTime,
+            startTime,
+            endTime
+          )
+        )
+      )
+      .map(({ schedule, ...interval }) => ({
+        date: selectedDate.toDate(),
+        day: dayOfWeek,
+        slotId: schedule._id,
+        ...interval,
+        remainingSeats: 1,
+      }));
 
     res.status(200).json({
       success: true,
       message: "Available slots fetched successfully",
-      slots:
-        remainingSeats > 0
-          ? [
-              {
-                date: selectedDate.toDate(),
-                day: dayOfWeek,
-                startTime: availability.startTime,
-                endTime: availability.endTime,
-                remainingSeats,
-              },
-            ]
-          : [],
+      slots,
     });
   } catch (error) {
     next(error);

@@ -43,3 +43,18 @@ export const listAllDoctors = async () => {
     throw new Error(backendMessage);
   }
 };
+
+export const getAvailableSeatsForDoctor = async (id, date) => {
+  try {
+    const { data } = await api.get(`/doctor/all-seats/${id}`, {
+      params: { date },
+    });
+    return data;
+  } catch (error) {
+    const backendMessage =
+      error?.response?.data?.message ||
+      error?.message ||
+      "Error fetching available appointment times";
+    throw new Error(backendMessage);
+  }
+};

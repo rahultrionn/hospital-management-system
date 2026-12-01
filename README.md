@@ -6,7 +6,7 @@ The Hospital Management System is a role-based healthcare web application. It fa
 
 ### Patient Portal
 * **Symptom Advisor**: Patients describe their current symptoms in plain text. The system uses Gemini AI to suggest clinical specialties and provide home-care guidance.
-* **Appointment Booking**: Users search for approved doctors, view available slots, and book appointments.
+* **Appointment Booking**: Users search for approved doctors, view available one-hour slots within each doctor's working hours, and book one patient per time slot.
 * **Profile Management**: Patients store and update their medical history, contact information, and appointment history.
 
 ### Doctor Portal

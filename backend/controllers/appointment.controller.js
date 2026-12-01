@@ -4,6 +4,10 @@ import { Patient } from "../models/Patient.js";
 import { Appointment } from "../models/Appointment.js";
 import { sendEmail } from "../utils/sendEmail.js";
 import { createPrescriptionPdf } from "../utils/prescriptionPdf.js";
+import {
+  resolveHourlyInterval,
+  timeIntervalsOverlap,
+} from "../utils/appointmentSlots.js";
 import mongoose from "mongoose";
 
 const isAssignedDoctor = async (appointment, user) => {
@@ -22,7 +26,7 @@ const isAppointmentPatient = (appointment, user) =>
 export const bookAppointment = async (req, res, next) => {
   try {
     const doctorId = req.params.id;
-    const { date, reason, slotId } = req.body;
+    const { date, reason, slotId, startTime, endTime } = req.body;
     const userId = req.user._id;
 
     const patient = await Patient.findOne({ user: userId });
@@ -74,15 +78,28 @@ export const bookAppointment = async (req, res, next) => {
       });
     }
 
-    const bookedCount = await Appointment.countDocuments({
+    const appointmentTime = resolveHourlyInterval(selectedSlot, startTime, endTime);
+    if (!appointmentTime) {
+      return res.status(400).json({
+        message: "Please select a valid one-hour appointment within the doctor's working hours.",
+      });
+    }
+
+    const activeAppointments = await Appointment.find({
       doctor: doctorId,
       date: dateForDB.toDate(),
-      startTime: selectedSlot.startTime,
-      endTime: selectedSlot.endTime,
       status: { $in: ["pending", "confirmed"] },
-    });
+    }).select("startTime endTime");
 
-    if (bookedCount >= selectedSlot.maxPatientsPerDay) {
+    const isTimeBooked = activeAppointments.some((appointment) =>
+      timeIntervalsOverlap(
+        appointment.startTime,
+        appointment.endTime,
+        appointmentTime.startTime,
+        appointmentTime.endTime
+      )
+    );
+    if (isTimeBooked) {
       return res
         .status(400)
         .json({ message: "No slots available on this date" });
@@ -94,8 +111,8 @@ export const bookAppointment = async (req, res, next) => {
       date: dateForDB.toDate(),
       reason,
       status: "pending",
-      startTime: selectedSlot.startTime,
-      endTime: selectedSlot.endTime,
+      startTime: appointmentTime.startTime,
+      endTime: appointmentTime.endTime,
     });
 
     newAppointment = await Appointment.findById(newAppointment._id)
@@ -147,7 +164,7 @@ export const bookAppointment = async (req, res, next) => {
 export const updateAppointment = async (req, res, next) => {
   try {
     const appointmentId = req.params.id;
-    const { newDate, slotId, reason } = req.body;
+    const { newDate, slotId, startTime, endTime, reason } = req.body;
 
     const appointment = await Appointment.findById(appointmentId).populate(
       "patient"
@@ -215,23 +232,37 @@ export const updateAppointment = async (req, res, next) => {
         });
       }
 
-      const bookedCount = await Appointment.countDocuments({
+      const appointmentTime = resolveHourlyInterval(selectedSlot, startTime, endTime);
+      if (!appointmentTime) {
+        return res.status(400).json({
+          message: "Please select a valid one-hour appointment within the doctor's working hours.",
+        });
+      }
+
+      const activeAppointments = await Appointment.find({
         doctor: appointment.doctor,
         date: selectedDate.toDate(),
-        startTime: selectedSlot.startTime,
-        endTime: selectedSlot.endTime,
+        _id: { $ne: appointment._id },
         status: { $in: ["pending", "confirmed"] },
-      });
+      }).select("startTime endTime");
 
-      if (bookedCount >= selectedSlot.maxPatientsPerDay) {
+      const isTimeBooked = activeAppointments.some((activeAppointment) =>
+        timeIntervalsOverlap(
+          activeAppointment.startTime,
+          activeAppointment.endTime,
+          appointmentTime.startTime,
+          appointmentTime.endTime
+        )
+      );
+      if (isTimeBooked) {
         return res
           .status(400)
           .json({ message: "No slots available on this date" });
       }
 
       appointment.date = selectedDate.toDate();
-      appointment.startTime = selectedSlot.startTime;
-      appointment.endTime = selectedSlot.endTime;
+      appointment.startTime = appointmentTime.startTime;
+      appointment.endTime = appointmentTime.endTime;
     }
 
     await appointment.save();

@@ -7,8 +7,10 @@ import {
   Button,
   Descriptions,
   Radio,
+  Spin,
   message,
 } from "antd";
+import { getAvailableSeatsForDoctor } from "../../apis/doctor";
 import dayjs from "dayjs";
 import weekday from "dayjs/plugin/weekday";
 import localeData from "dayjs/plugin/localeData";
@@ -25,6 +27,9 @@ const BookAppointmentModal = ({
 }) => {
   const [form] = Form.useForm();
   const [selectedDate, setSelectedDate] = useState(null);
+  const [availableHourlySlots, setAvailableHourlySlots] = useState([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const selectedDateString = selectedDate?.format("YYYY-MM-DD");
 
   useEffect(() => {
     if (mode === "reschedule" && appointment) {
@@ -33,10 +38,38 @@ const BookAppointmentModal = ({
       form.setFieldsValue({
         date,
         reason: appointment.reason,
-        slotId: appointment.slotId || appointment.slot?._id,
       });
     }
   }, [mode, appointment, form]);
+
+  useEffect(() => {
+    if (!doctor?._id || !selectedDateString) {
+      setAvailableHourlySlots([]);
+      setSlotsLoading(false);
+      return;
+    }
+
+    let active = true;
+    setSlotsLoading(true);
+    setAvailableHourlySlots([]);
+    getAvailableSeatsForDoctor(doctor._id, selectedDateString)
+      .then((response) => {
+        if (active) setAvailableHourlySlots(response.slots || []);
+      })
+      .catch((error) => {
+        if (active) {
+          setAvailableHourlySlots([]);
+          message.error(error.message || "Failed to fetch available times");
+        }
+      })
+      .finally(() => {
+        if (active) setSlotsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [doctor?._id, selectedDateString]);
 
   const handleFinish = (values) => {
     if (mode === "book" && !doctor?._id) {
@@ -44,9 +77,19 @@ const BookAppointmentModal = ({
       return;
     }
 
+    let selectedSlot;
+    try {
+      selectedSlot = JSON.parse(values.slotId);
+    } catch {
+      message.error("Please select a valid one-hour appointment time");
+      return;
+    }
+
     const payload = {
       reason: values.reason,
-      slotId: values.slotId,
+      slotId: selectedSlot.slotId,
+      startTime: selectedSlot.startTime,
+      endTime: selectedSlot.endTime,
     };
 
     if (mode === "book") {
@@ -111,6 +154,7 @@ const BookAppointmentModal = ({
             }
             onChange={(date) => {
               setSelectedDate(date);
+              form.setFieldValue("slotId", undefined);
               if (!date) return;
               const weekday = date.format("dddd");
               if (doctor?.daysOff?.includes(weekday)) {
@@ -124,20 +168,34 @@ const BookAppointmentModal = ({
         </Form.Item>
 
         {selectedDate && (
-          <Form.Item
-            name="slotId"
-            label={`Available Slots for ${selectedDate.format("dddd")}`}
-            rules={[{ required: true, message: "Please select a slot" }]}>
-            <Radio.Group>
-              {doctor?.availability
-                ?.filter((slot) => slot.day === selectedDate.format("dddd"))
-                .map((slot) => (
-                  <Radio key={slot._id} value={slot._id}>
-                    {slot.startTime} - {slot.endTime} ({slot.day})
+          <>
+            {slotsLoading ? (
+              <div className="mb-4 text-center">
+                <Spin size="small" /> <span className="ml-2">Loading available times...</span>
+              </div>
+            ) : availableHourlySlots.length > 0 ? (
+              <Form.Item
+                name="slotId"
+                label={`Available one-hour slots for ${selectedDate.format("dddd")}`}
+                rules={[{ required: true, message: "Please select a time slot" }]}>
+                <Radio.Group>
+                  {availableHourlySlots.map((slot) => (
+                  <Radio
+                    key={`${slot.slotId}-${slot.startTime}`}
+                    value={JSON.stringify(slot)}
+                  >
+                    {dayjs(`2000-01-01T${slot.startTime}`).format("h:mm A")} -{" "}
+                    {dayjs(`2000-01-01T${slot.endTime}`).format("h:mm A")}
                   </Radio>
-                ))}
-            </Radio.Group>
-          </Form.Item>
+                  ))}
+                </Radio.Group>
+              </Form.Item>
+            ) : (
+              <p className="mb-4 text-sm text-gray-500">
+                No one-hour appointment slots are available on this day.
+              </p>
+            )}
+          </>
         )}
 
         <Form.Item label="Reason for Appointment" name="reason">

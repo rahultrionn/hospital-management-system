@@ -4,6 +4,12 @@ import { updateProfessionalInfo } from "../../apis/doctor";
 import { setDoctorProfile } from "../../redux/slices/doctorProfile";
 import toast from "react-hot-toast";
 
+const toMinutes = (time) => {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time || "")) return null;
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
 const DoctorAvailability = () => {
   const doctorProfile = useSelector((state) => state.doctorProfile.profile);
   const dispatch = useDispatch();
@@ -109,7 +115,6 @@ const DoctorAvailability = () => {
           weeklySchedule[slot.day].slots.push({
             startTime: formatTimeTo24Hour(slot.startTime),
             endTime: formatTimeTo24Hour(slot.endTime),
-            maxPatientsPerDay: slot.maxPatientsPerDay || 10,
           });
         }
       });
@@ -135,7 +140,6 @@ const DoctorAvailability = () => {
                   {
                     startTime: "09:00",
                     endTime: "17:00",
-                    maxPatientsPerDay: 10,
                   },
                 ]
               : prev.weeklySchedule[day].slots
@@ -154,7 +158,7 @@ const DoctorAvailability = () => {
           ...prev.weeklySchedule[day],
           slots: [
             ...prev.weeklySchedule[day].slots,
-            { startTime: "09:00", endTime: "17:00", maxPatientsPerDay: 10 },
+            { startTime: "09:00", endTime: "17:00" },
           ],
         },
       },
@@ -201,20 +205,37 @@ const DoctorAvailability = () => {
   const handleSaveAvailability = async () => {
     try {
       const availability = [];
-      Object.entries(availabilityForm.weeklySchedule).forEach(
-        ([day, dayData]) => {
-          if (dayData.isActive) {
-            dayData.slots.forEach((slot) => {
-              availability.push({
-                day,
-                startTime: slot.startTime,
-                endTime: slot.endTime,
-                maxPatientsPerDay: slot.maxPatientsPerDay,
-              });
-            });
-          }
+      for (const [day, dayData] of Object.entries(availabilityForm.weeklySchedule)) {
+        if (!dayData.isActive) continue;
+        if (dayData.slots.length === 0) {
+          toast.error(`Add at least one working period for ${day}`);
+          return;
         }
-      );
+
+        const sortedSlots = [...dayData.slots].sort((a, b) =>
+          a.startTime.localeCompare(b.startTime)
+        );
+        let previousEnd = -1;
+        for (const slot of sortedSlots) {
+          const start = toMinutes(slot.startTime);
+          const end = toMinutes(slot.endTime);
+          if (start === null || end === null || end - start < 60) {
+            toast.error(`${day}: each working period must be at least one hour`);
+            return;
+          }
+          if (start < previousEnd) {
+            toast.error(`${day}: working periods cannot overlap`);
+            return;
+          }
+          previousEnd = end;
+          availability.push({
+            day,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+          });
+        }
+      }
+
       const updateData = { availability, daysOff: availabilityForm.daysOff };
       const result = await updateProfessionalInfo(doctorProfile._id, updateData);
       
@@ -269,8 +290,11 @@ const DoctorAvailability = () => {
                   {doctorProfile?.availability?.length > 0 ? (
                     <div className="bg-white rounded-xl shadow-md p-6">
                       <h2 className="text-xl font-semibold text-gray-800 mb-6">
-                        Weekly Schedule
+                        Weekly Working Hours
                       </h2>
+                      <p className="text-sm text-gray-500 -mt-4 mb-5">
+                        Patients can book appointments in one-hour slots within these hours.
+                      </p>
                       <div className="grid gap-4">
                         {daysOfWeek.map((day) => {
                           const daySlots = doctorProfile.availability.filter(
@@ -297,9 +321,6 @@ const DoctorAvailability = () => {
                                         className="bg-white border border-zinc-200 px-3 py-1 rounded-md text-sm">
                                         {formatTimeTo12Hour(slot.startTime)} -{" "}
                                         {formatTimeTo12Hour(slot.endTime)}
-                                        <span className="text-gray-500 ml-2">
-                                          (Max {slot.maxPatientsPerDay})
-                                        </span>
                                       </div>
                                     ))}
                                   </div>
@@ -357,7 +378,7 @@ const DoctorAvailability = () => {
                         </span>
                       </div>
                       <div className="flex justify-between text-gray-700">
-                        <span>Total Slots</span>
+                        <span>Working Periods</span>
                         <span>{doctorProfile?.availability?.length || 0}</span>
                       </div>
                       <div className="flex justify-between text-gray-700">
@@ -372,7 +393,7 @@ const DoctorAvailability = () => {
               <div className="bg-white rounded-xl shadow-md p-6">
                 <div className="flex justify-between items-center mb-6">
                   <h2 className="text-xl font-semibold text-gray-800">
-                    Edit Weekly Schedule
+                    Edit Weekly Working Hours
                   </h2>
                   <div className="flex space-x-4">
                     <button
@@ -418,7 +439,7 @@ const DoctorAvailability = () => {
                           <button
                             onClick={() => addTimeSlot(day)}
                             className="text-sm bg-emerald-100 text-emerald-700 px-3 py-1 rounded hover:bg-emerald-200 transition">
-                            Add Slot
+                            Add Working Period
                           </button>
                         )}
                       </div>
@@ -437,6 +458,7 @@ const DoctorAvailability = () => {
                                   className="flex items-center space-x-3 p-3 bg-gray-50 rounded">
                                   <input
                                     type="time"
+                                    step="1800"
                                     value={slot.startTime}
                                     onChange={(e) =>
                                       updateTimeSlot(
@@ -451,6 +473,7 @@ const DoctorAvailability = () => {
                                   <span className="text-gray-500">to</span>
                                   <input
                                     type="time"
+                                    step="1800"
                                     value={slot.endTime}
                                     onChange={(e) =>
                                       updateTimeSlot(
@@ -462,26 +485,6 @@ const DoctorAvailability = () => {
                                     }
                                     className="px-3 py-1 border border-zinc-200 rounded focus:ring-2 focus:ring-zinc-800"
                                   />
-                                  <div className="flex items-center space-x-2">
-                                    <label className="text-sm text-gray-600">
-                                      Max patients:
-                                    </label>
-                                    <input
-                                      type="number"
-                                      min="1"
-                                      max="50"
-                                      value={slot.maxPatientsPerDay}
-                                      onChange={(e) =>
-                                        updateTimeSlot(
-                                          day,
-                                          slotIndex,
-                                          "maxPatientsPerDay",
-                                          parseInt(e.target.value)
-                                        )
-                                      }
-                                      className="w-20 px-2 py-1 border border-zinc-200 rounded focus:ring-2 focus:ring-zinc-800"
-                                    />
-                                  </div>
                                   <button
                                     onClick={() =>
                                       removeTimeSlot(day, slotIndex)

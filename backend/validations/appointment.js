@@ -12,7 +12,12 @@ export const appointmentSchemas = {
     body: z.object({
       date: dateString,
       slotId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid slot ID format"),
+      startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+      endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
       reason: z.string().max(500).optional(),
+    }).refine((data) => Boolean(data.startTime) === Boolean(data.endTime), {
+      message: "Both appointment start and end times are required",
+      path: ["endTime"],
     }),
   },
   
@@ -23,7 +28,12 @@ export const appointmentSchemas = {
     body: z.object({
       newDate: dateString,
       slotId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid slot ID format"),
+      startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+      endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
       reason: z.string().max(500).optional(),
+    }).refine((data) => Boolean(data.startTime) === Boolean(data.endTime), {
+      message: "Both appointment start and end times are required",
+      path: ["endTime"],
     }),
   },
   
