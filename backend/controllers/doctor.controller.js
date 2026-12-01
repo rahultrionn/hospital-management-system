@@ -6,8 +6,8 @@ import { Appointment } from "../models/Appointment.js";
 import { sendEmail } from "../utils/sendEmail.js";
 import {
   getAppointmentIntervals,
+  isIntervalWithinWorkingPeriod,
   getRemainingSeatsForInterval,
-  resolveAppointmentInterval,
 } from "../utils/appointmentSlots.js";
 
 const DAYS_MAP = {
@@ -47,6 +47,12 @@ const hasOverlappingAvailability = (availability) => {
     );
   });
 };
+
+const hasWorkingPeriodShorterThanAnHour = (availability) =>
+  availability.some(
+    (period) =>
+      getAppointmentIntervals(period.startTime, period.endTime, 60).length === 0
+  );
 
 const parseAvailability = (text) => {
   const slots = [];
@@ -90,7 +96,13 @@ const parseAvailability = (text) => {
 
     [...new Set(indices)].forEach((index) => {
       const dayKey = dayKeys[index];
-      slots.push({ day: DAYS_MAP[dayKey], startTime, endTime });
+      slots.push({
+        day: DAYS_MAP[dayKey],
+        startTime,
+        endTime,
+        durationMinutes: 60,
+        maxPatientsPerSlot: 8,
+      });
     });
   }
 
@@ -127,6 +139,11 @@ export const createDoctorProfile = async (req, res, next) => {
 
     if (structuredAvailability.length === 0) {
       return res.status(400).json({ message: "Invalid availability format" });
+    }
+    if (hasWorkingPeriodShorterThanAnHour(structuredAvailability)) {
+      return res.status(400).json({
+        message: "Each working period must be at least 1 hour",
+      });
     }
     if (hasOverlappingAvailability(structuredAvailability)) {
       return res.status(400).json({ message: "Working periods cannot overlap" });
@@ -182,6 +199,11 @@ export const updateDoctorProfile = async (req, res, next) => {
       if (structuredAvailability.length === 0) {
         return res.status(400).json({ message: "Invalid availability format" });
       }
+      if (hasWorkingPeriodShorterThanAnHour(structuredAvailability)) {
+        return res.status(400).json({
+          message: "Each working period must be at least 1 hour",
+        });
+      }
       if (hasOverlappingAvailability(structuredAvailability)) {
         return res.status(400).json({ message: "Working periods cannot overlap" });
       }
@@ -190,6 +212,15 @@ export const updateDoctorProfile = async (req, res, next) => {
         const selectedDays = structuredAvailability.map((slot) => slot.day);
         updates.daysOff = ALL_DAYS.filter((day) => !selectedDays.includes(day));
       }
+    }
+
+    if (Array.isArray(updates.availability)) {
+      updates.availability = updates.availability.map((period) => ({
+        ...period,
+        durationMinutes: 60,
+        maxPatientsPerSlot:
+          period.maxPatientsPerSlot ?? 8,
+      }));
     }
 
     if (updates.leaveDates) {
@@ -266,7 +297,7 @@ export const updateDoctorProfile = async (req, res, next) => {
         }
 
         return !dayPeriods.some((period) =>
-          resolveAppointmentInterval(
+          isIntervalWithinWorkingPeriod(
             period,
             appointment.startTime,
             appointment.endTime
@@ -426,7 +457,11 @@ export const getAvailableSeatsForDoctor = async (req, res, next) => {
     }
 
     const hourlyIntervals = availability.flatMap((schedule) =>
-      getAppointmentIntervals(schedule.startTime, schedule.endTime).map((interval) => ({
+      getAppointmentIntervals(
+        schedule.startTime,
+        schedule.endTime,
+        60
+      ).map((interval) => ({
         ...interval,
         schedule,
       }))

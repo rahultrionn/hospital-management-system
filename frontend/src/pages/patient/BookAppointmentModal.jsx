@@ -105,7 +105,7 @@ const BookAppointmentModal = ({
     try {
       selectedSlot = JSON.parse(values.slotId);
     } catch {
-      message.error("Please select a valid 30-minute appointment time");
+      message.error("Please select a valid 1-hour appointment time");
       return;
     }
 
@@ -186,7 +186,7 @@ const BookAppointmentModal = ({
                   if (schedule.day !== day) return false;
                   const start = toMinutes(schedule.startTime);
                   const end = toMinutes(schedule.endTime);
-                  return start !== null && end !== null && end - start >= 30;
+                  return start !== null && end !== null && end - start >= 60;
                 });
             }}
             onChange={(date) => {
@@ -219,7 +219,7 @@ const BookAppointmentModal = ({
             ) : availableAppointmentSlots.length > 0 ? (
               <Form.Item
                 name="slotId"
-                label={`Available 30-minute slots for ${selectedDate.format("dddd")}`}
+                label={`Available 1-hour slots for ${selectedDate.format("dddd")}`}
                 rules={[{ required: true, message: "Please select a time slot" }]}>
                 <Radio.Group>
                   {availableAppointmentSlots.map((slot) => (
@@ -238,7 +238,7 @@ const BookAppointmentModal = ({
               </Form.Item>
             ) : (
               <p className="mb-4 text-sm text-gray-500">
-                {availabilityMessage || "No 30-minute appointment slots are available on this date."}
+                {availabilityMessage || "No 1-hour appointment slots are available on this date."}
               </p>
             )}
           </>

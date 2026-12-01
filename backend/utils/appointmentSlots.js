@@ -18,7 +18,14 @@ const toMinutes = (time) => {
 const formatTime = (minutes) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-export const getAppointmentIntervals = (startTime, endTime, durationMinutes = 30) => {
+export const APPOINTMENT_DURATION_MINUTES = 60;
+export const DEFAULT_PATIENTS_PER_SLOT = 8;
+
+export const getAppointmentIntervals = (
+  startTime,
+  endTime,
+  durationMinutes = APPOINTMENT_DURATION_MINUTES
+) => {
   const start = toMinutes(startTime);
   const end = toMinutes(endTime);
   if (
@@ -40,15 +47,46 @@ export const getAppointmentIntervals = (startTime, endTime, durationMinutes = 30
 };
 
 export const resolveAppointmentInterval = (availability, startTime, endTime) => {
+  const durationMinutes =
+    availability.durationMinutes ?? APPOINTMENT_DURATION_MINUTES;
   if (!startTime && !endTime) {
-    const intervals = getAppointmentIntervals(availability.startTime, availability.endTime);
+    const intervals = getAppointmentIntervals(
+      availability.startTime,
+      availability.endTime,
+      durationMinutes
+    );
     return intervals.length === 1 ? intervals[0] : null;
   }
   if (!startTime || !endTime) return null;
 
-  return getAppointmentIntervals(availability.startTime, availability.endTime).find(
-    (interval) => interval.startTime === startTime && interval.endTime === endTime
+  return getAppointmentIntervals(
+    availability.startTime,
+    availability.endTime,
+    durationMinutes
+  ).find(
+    (interval) =>
+      interval.startTime === startTime && interval.endTime === endTime
   ) || null;
+};
+
+export const isIntervalWithinWorkingPeriod = (
+  period,
+  startTime,
+  endTime
+) => {
+  const periodStart = toMinutes(period.startTime);
+  const periodEnd = toMinutes(period.endTime);
+  const intervalStart = toMinutes(startTime);
+  const intervalEnd = toMinutes(endTime);
+  return (
+    periodStart !== null &&
+    periodEnd !== null &&
+    intervalStart !== null &&
+    intervalEnd !== null &&
+    intervalStart >= periodStart &&
+    intervalEnd <= periodEnd &&
+    intervalEnd > intervalStart
+  );
 };
 
 export const timeIntervalsOverlap = (firstStart, firstEnd, secondStart, secondEnd) => {
@@ -86,6 +124,9 @@ export const getRemainingSeatsForInterval = (schedule, appointments, interval) =
         interval.endTime
       )
   );
-  const capacity = schedule.maxPatientsPerSlot ?? 4;
+  const capacity =
+    schedule.durationMinutes === undefined
+      ? Math.min((schedule.maxPatientsPerSlot ?? 4) * 2, 50)
+      : schedule.maxPatientsPerSlot ?? DEFAULT_PATIENTS_PER_SLOT;
   return hasLegacyOverlap ? 0 : Math.max(0, capacity - exactBookings);
 };

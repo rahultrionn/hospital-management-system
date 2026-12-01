@@ -84,7 +84,7 @@ export const bookAppointment = async (req, res, next) => {
     const appointmentTime = resolveAppointmentInterval(selectedSlot, startTime, endTime);
     if (!appointmentTime) {
       return res.status(400).json({
-        message: "Please select a valid 30-minute appointment within the doctor's working hours.",
+        message: "Please select a valid 1-hour appointment within the doctor's working hours.",
       });
     }
 
@@ -233,7 +233,7 @@ export const updateAppointment = async (req, res, next) => {
       const appointmentTime = resolveAppointmentInterval(selectedSlot, startTime, endTime);
       if (!appointmentTime) {
         return res.status(400).json({
-          message: "Please select a valid 30-minute appointment within the doctor's working hours.",
+          message: "Please select a valid 1-hour appointment within the doctor's working hours.",
         });
       }
 

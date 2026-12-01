@@ -10,6 +10,11 @@ const toMinutes = (time) => {
   return hours * 60 + minutes;
 };
 
+const getPatientsPerHour = (schedule) =>
+  schedule.durationMinutes === undefined
+    ? Math.min((schedule.maxPatientsPerSlot ?? 4) * 2, 50)
+    : schedule.maxPatientsPerSlot ?? 8;
+
 const DoctorAvailability = () => {
   const doctorProfile = useSelector((state) => state.doctorProfile.profile);
   const dispatch = useDispatch();
@@ -117,7 +122,8 @@ const DoctorAvailability = () => {
           weeklySchedule[slot.day].slots.push({
             startTime: formatTimeTo24Hour(slot.startTime),
             endTime: formatTimeTo24Hour(slot.endTime),
-            maxPatientsPerSlot: slot.maxPatientsPerSlot ?? 4,
+            durationMinutes: 60,
+            maxPatientsPerSlot: getPatientsPerHour(slot),
           });
         }
       });
@@ -145,7 +151,8 @@ const DoctorAvailability = () => {
                   {
                     startTime: "09:00",
                     endTime: "17:00",
-                    maxPatientsPerSlot: 4,
+                    durationMinutes: 60,
+                    maxPatientsPerSlot: 8,
                   },
                 ]
               : prev.weeklySchedule[day].slots
@@ -162,8 +169,8 @@ const DoctorAvailability = () => {
         (latest, slot) => Math.max(latest, toMinutes(slot.endTime) ?? 0),
         9 * 60
       );
-      if (latestEnd > 23 * 60) {
-        toast.error("No room to add another 30-minute period after 11:00 PM");
+      if (latestEnd > 22 * 60 + 30) {
+        toast.error("No room to add another 1-hour working period after 10:30 PM");
         return prev;
       }
       const formatTime = (minutes) =>
@@ -184,7 +191,8 @@ const DoctorAvailability = () => {
               {
                 startTime: formatTime(latestEnd),
                 endTime: formatTime(end),
-                maxPatientsPerSlot: 4,
+                durationMinutes: 60,
+                maxPatientsPerSlot: 8,
               },
             ],
           },
@@ -202,8 +210,8 @@ const DoctorAvailability = () => {
         [day]: {
           isActive: true,
           slots: [
-            { startTime: "10:00", endTime: "14:00", maxPatientsPerSlot: 4 },
-            { startTime: "16:00", endTime: "20:00", maxPatientsPerSlot: 4 },
+            { startTime: "10:00", endTime: "14:00", durationMinutes: 60, maxPatientsPerSlot: 8 },
+            { startTime: "16:00", endTime: "20:00", durationMinutes: 60, maxPatientsPerSlot: 8 },
           ],
         },
       },
@@ -287,8 +295,8 @@ const DoctorAvailability = () => {
         for (const slot of sortedSlots) {
           const start = toMinutes(slot.startTime);
           const end = toMinutes(slot.endTime);
-          if (start === null || end === null || end - start < 30) {
-            toast.error(`${day}: each working period must be at least 30 minutes`);
+          if (start === null || end === null || end - start < 60) {
+            toast.error(`${day}: each working period must be at least 1 hour`);
             return;
           }
           if (start < previousEnd) {
@@ -300,7 +308,8 @@ const DoctorAvailability = () => {
             day,
             startTime: slot.startTime,
             endTime: slot.endTime,
-            maxPatientsPerSlot: slot.maxPatientsPerSlot,
+            durationMinutes: 60,
+            maxPatientsPerSlot: slot.maxPatientsPerSlot ?? 8,
           });
         }
       }
@@ -373,7 +382,7 @@ const DoctorAvailability = () => {
                         Weekly Working Hours
                       </h2>
                       <p className="text-sm text-gray-500 -mt-4 mb-5">
-                        Patients can book 30-minute appointments. Capacity is set per 30-minute slot.
+                        Patients book 1-hour appointments. Capacity is set per hour.
                       </p>
                       <div className="grid gap-4">
                         {daysOfWeek.map((day) => {
@@ -402,7 +411,7 @@ const DoctorAvailability = () => {
                                         {formatTimeTo12Hour(slot.startTime)} -{" "}
                                         {formatTimeTo12Hour(slot.endTime)}
                                         <span className="ml-2 text-gray-500">
-                                          (up to {slot.maxPatientsPerSlot ?? 4} patients / 30 min)
+                                          (up to {getPatientsPerHour(slot)} patients / hour)
                                         </span>
                                       </div>
                                     ))}
@@ -572,7 +581,7 @@ const DoctorAvailability = () => {
                                   className="flex items-center space-x-3 p-3 bg-gray-50 rounded">
                                   <input
                                     type="time"
-                                    step="1800"
+                                    step="3600"
                                     value={slot.startTime}
                                     onChange={(e) =>
                                       updateTimeSlot(
@@ -587,7 +596,7 @@ const DoctorAvailability = () => {
                                   <span className="text-gray-500">to</span>
                                   <input
                                     type="time"
-                                    step="1800"
+                                    step="3600"
                                     value={slot.endTime}
                                     onChange={(e) =>
                                       updateTimeSlot(
@@ -600,13 +609,13 @@ const DoctorAvailability = () => {
                                     className="px-3 py-1 border border-zinc-200 rounded focus:ring-2 focus:ring-zinc-800"
                                   />
                                   <label className="text-sm text-gray-600">
-                                    Patients / 30 min:
+                                    Patients / hour:
                                   </label>
                                   <input
                                     type="number"
                                     min="1"
                                     max="50"
-                                    value={slot.maxPatientsPerSlot ?? 4}
+                                    value={slot.maxPatientsPerSlot ?? 8}
                                     onChange={(e) =>
                                       updateTimeSlot(
                                         day,

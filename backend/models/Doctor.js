@@ -22,7 +22,8 @@ const availabilitySchema = new mongoose.Schema({
     type: String,
     required: true,
   },
-  maxPatientsPerSlot: { type: Number, min: 1, max: 50, default: 4 },
+  durationMinutes: { type: Number, enum: [60] },
+  maxPatientsPerSlot: { type: Number, min: 1, max: 50 },
 });
 
 const doctorSchema = new mongoose.Schema(

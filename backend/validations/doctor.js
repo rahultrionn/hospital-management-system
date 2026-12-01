@@ -14,14 +14,15 @@ const availabilityEntry = z.object({
   day: z.enum(days),
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  durationMinutes: z.literal(60).optional(),
   maxPatientsPerSlot: z.coerce.number().int().min(1).max(50).optional(),
 }).refine(
   (slot) => {
     const [startHour, startMinute] = slot.startTime.split(":").map(Number);
     const [endHour, endMinute] = slot.endTime.split(":").map(Number);
-    return endHour * 60 + endMinute - (startHour * 60 + startMinute) >= 30;
+    return endHour * 60 + endMinute - (startHour * 60 + startMinute) >= 60;
   },
-  { message: "Working periods must be at least 30 minutes", path: ["endTime"] }
+  { message: "Working periods must be at least 1 hour", path: ["endTime"] }
 );
 
 const updatedAvailability = z.array(availabilityEntry).max(70).superRefine((slots, context) => {
