@@ -127,6 +127,8 @@ The following screenshots demonstrate the user interface, doctor scheduling, and
 
 Deploy this repository as two Vercel projects: set the frontend project's Root Directory to `frontend` and the backend project's Root Directory to `backend`. The backend's `api/index.js` exports the Express app as a Vercel function. The frontend includes a rewrite for client-side routes.
 
+To check Git-based auto-deploy, push a commit to the branch configured in each Vercel project's **Settings → Git** and confirm a new deployment appears in **Deployments**.
+
 Set `VITE_API_URL` in the frontend project to the backend deployment URL. In the backend project, set `FRONTEND_URL` to the frontend deployment URL, plus `MONGO_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `TOTP_ENCRYPTION_KEY`, `ADMIN_PASSWORD`, `EMAIL_USER`, `EMAIL_PASSWORD`, and any `GEMINI_API_KEY` you use. Set `CLINICAL_AI_DATA_PROCESSING_APPROVED=true` only after the hospital has approved its AI provider, data-processing terms, privacy notices, and patient consent workflow; otherwise AI endpoints stay disabled. For separate default `*.vercel.app` frontend/backend domains, set `COOKIE_SECURE=true` and `COOKIE_SAME_SITE=none` so the refresh cookie can cross between them. Keep the secrets in Vercel's Environment Variables, not in source files.
 
 Email verification is implemented but requires valid `EMAIL_USER` and `EMAIL_PASSWORD` settings in `backend/.env` before new accounts can be created. SMS reminders, cloud file storage, payments, video calls, hosted CI/CD, external monitoring, and staging load tests still need the external credentials or infrastructure listed in the original project plan.
