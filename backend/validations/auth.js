@@ -9,7 +9,7 @@ export const authSchemas = {
     body: z.object({
       name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
       email: z.string().trim().email("Invalid email format").transform((value) => value.toLowerCase()),
-      password: z.string().min(12, "Password must be at least 12 characters").max(128),
+      password: z.string().min(6, "Password must be at least 6 characters").max(128),
       confirmPassword: z.string().min(1).max(128),
       role: z.enum(["patient", "doctor"]),
       website: z.string().max(0, "Invalid submission").optional(),

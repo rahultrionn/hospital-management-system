@@ -35,7 +35,7 @@ export const dbConnection = async () => {
     const existingAdmin = await User.findOne({ email: adminEmail });
     if (!existingAdmin) {
       const adminPassword = process.env.ADMIN_PASSWORD || "";
-      if (adminPassword.length < 12) throw new Error("Set an ADMIN_PASSWORD of at least 12 characters before creating the admin account");
+      if (adminPassword.length < 6) throw new Error("Set an ADMIN_PASSWORD of at least 6 characters before creating the admin account");
       const hashedPassword = await hashPassword(adminPassword);
       await User.create({
         name: "Admin",

@@ -33,10 +33,10 @@ export const SignUpUser = async (req, res, next) => {
       });
     }
 
-    if (password.length < 12) {
+    if (password.length < 6) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 12 characters",
+        message: "Password must be at least 6 characters",
       });
     }
 

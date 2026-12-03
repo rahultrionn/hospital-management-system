@@ -77,7 +77,7 @@ cd hospital-management-system
    ```bash
    node seed.js
    ```
-   *Set a unique `ADMIN_PASSWORD` of at least 12 characters before creating the initial admin account. The project does not use a shared default admin password.*
+   *Set a unique `ADMIN_PASSWORD` of at least 6 characters before creating the initial admin account. The project does not use a shared default admin password.*
 5. Start the backend:
    ```bash
    npm run dev

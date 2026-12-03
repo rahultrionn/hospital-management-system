@@ -31,7 +31,7 @@ const User = mongoose.models.User || mongoose.model("User", userSchema);
 
 const seed = async () => {
   try {
-    if (ADMIN.password.length < 12) throw new Error("Set an ADMIN_PASSWORD of at least 12 characters before creating the admin account");
+    if (ADMIN.password.length < 6) throw new Error("Set an ADMIN_PASSWORD of at least 6 characters before creating the admin account");
     await mongoose.connect(buildMongoUri(), { bufferCommands: false });
     console.log("MongoDB connected");
 

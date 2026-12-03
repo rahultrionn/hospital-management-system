@@ -5,6 +5,7 @@ import { MdEmail, MdWarning } from "react-icons/md";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { signinUser, clearError, clearMessage } from "../../redux/slices/auth";
+import PasswordInput from "../../components/PasswordInput";
 
 const Signin = () => {
   const dispatch = useDispatch();
@@ -159,9 +160,8 @@ const Signin = () => {
           <div>
             <div className="flex items-center border-b-2 border-zinc-200 focus-within:border-zinc-800 px-3 py-2">
               <FaLock className="text-gray-400 text-lg mr-2" />
-              <input
+              <PasswordInput
                 name="password"
-                type="password"
                 placeholder="Password"
                 autoComplete="current-password"
                 maxLength={128}

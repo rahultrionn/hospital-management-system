@@ -12,8 +12,8 @@ const resetAdminPassword = async () => {
   if (!process.env.ADMIN_PASSWORD) {
     throw new Error("ADMIN_PASSWORD is missing from backend/.env");
   }
-  if (process.env.ADMIN_PASSWORD.length < 12) {
-    throw new Error("ADMIN_PASSWORD must be at least 12 characters");
+  if (process.env.ADMIN_PASSWORD.length < 6) {
+    throw new Error("ADMIN_PASSWORD must be at least 6 characters");
   }
 
   await mongoose.connect(buildMongoUri(), { bufferCommands: false });

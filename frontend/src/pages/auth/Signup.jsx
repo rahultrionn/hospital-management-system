@@ -6,6 +6,7 @@ import { RiUserSettingsFill } from "react-icons/ri";
 import { useDispatch, useSelector } from "react-redux";
 import { signupUser, clearError } from "../../redux/slices/auth";
 import { Link, useNavigate } from "react-router-dom";
+import PasswordInput from "../../components/PasswordInput";
 
 const Signup = () => {
   const dispatch = useDispatch();
@@ -69,8 +70,8 @@ const Signup = () => {
 
     if (!formData.password) {
       newErrors.password = "Password is required";
-    } else if (formData.password.length < 12) {
-      newErrors.password = "Password must be at least 12 characters";
+    } else if (formData.password.length < 6) {
+      newErrors.password = "Password must be at least 6 characters";
     }
 
     if (!formData.confirmPassword) {
@@ -187,13 +188,12 @@ const Signup = () => {
           <div>
             <div className="flex items-center border-b-2 border-zinc-200 focus-within:border-zinc-800 px-3 py-2">
               <FaLock className="text-gray-400 text-lg mr-2" />
-              <input
+              <PasswordInput
                 name="password"
-                type="password"
-                placeholder="Password (at least 12 characters)"
+                placeholder="Password (at least 6 characters)"
                 autoComplete="new-password"
                 maxLength={128}
-                minLength={12}
+                minLength={6}
                 className="w-full outline-none text-gray-700"
                 value={formData.password}
                 onChange={handleChange}
@@ -207,9 +207,8 @@ const Signup = () => {
           <div>
             <div className="flex items-center border-b-2 border-zinc-200 focus-within:border-zinc-800 px-3 py-2">
               <FaLock className="text-gray-400 text-lg mr-2" />
-              <input
+              <PasswordInput
                 name="confirmPassword"
-                type="password"
                 placeholder="Confirm Password"
                 autoComplete="new-password"
                 maxLength={128}
