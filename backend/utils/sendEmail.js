@@ -19,6 +19,13 @@ export const sendEmail = async ({to, subject, html}) => {
       html,
     })
   } catch (error) {
+    // Keep diagnostic details useful while never logging SMTP credentials.
+    console.error("Email transport failed:", {
+      code: error.code,
+      responseCode: error.responseCode,
+      command: error.command,
+      message: error.message,
+    });
     throw new Error("Failed to send email");
   }
 }

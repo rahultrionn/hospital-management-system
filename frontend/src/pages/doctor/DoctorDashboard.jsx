@@ -1,17 +1,46 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import moment from "moment";
 import { allAppointments } from "../../apis/appointment";
+import { getMe } from "../../apis/auth";
+import { setUser } from "../../redux/slices/auth";
 
 const DoctorDashboard = () => {
   const { user } = useSelector((state) => state.auth);
   const doctorProfile = useSelector((state) => state.doctorProfile.profile);
+  const dispatch = useDispatch();
   
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [todayRevenue, setTodayRevenue] = useState(0);
   const [weekRevenue, setWeekRevenue] = useState(0);
+
+  useEffect(() => {
+    if (user?.role !== "doctor") return;
+    let active = true;
+    const refreshApprovalStatus = async () => {
+      try {
+        const latestUser = await getMe();
+        if (
+          active &&
+          latestUser?.role === "doctor" &&
+          latestUser.isApproved !== user?.isApproved
+        ) {
+          dispatch(setUser({ ...user, ...latestUser }));
+        }
+      } catch {
+        // Keep the current screen usable if a background status refresh fails.
+      }
+    };
+
+    refreshApprovalStatus();
+    const refreshInterval = setInterval(refreshApprovalStatus, 15000);
+    return () => {
+      active = false;
+      clearInterval(refreshInterval);
+    };
+  }, [dispatch, user?.email, user?.isApproved, user?.role]);
 
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",

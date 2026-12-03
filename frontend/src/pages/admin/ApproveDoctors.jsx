@@ -10,6 +10,7 @@ const ApproveDoctors = () => {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [detailsVisible, setDetailsVisible] = useState(false);
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
 
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -28,6 +29,8 @@ const ApproveDoctors = () => {
 
   useEffect(() => {
     fetchDoctors();
+    const refreshInterval = setInterval(fetchDoctors, 20000);
+    return () => clearInterval(refreshInterval);
   }, []);
 
   useEffect(() => {
@@ -66,6 +69,25 @@ const ApproveDoctors = () => {
     } finally {
       setActionLoading(false);
     }
+  };
+
+  const handleApproveSelected = async () => {
+    if (!selectedRowKeys.length) return;
+    setActionLoading(true);
+    const results = await Promise.allSettled(selectedRowKeys.map((id) => approveDoctor(id)));
+    const approvedCount = results.filter((result) => result.status === "fulfilled").length;
+    const failedCount = results.length - approvedCount;
+
+    if (approvedCount) {
+      message.success(`${approvedCount} doctor${approvedCount === 1 ? "" : "s"} approved`);
+    }
+    if (failedCount) {
+      message.error(`${failedCount} doctor${failedCount === 1 ? "" : "s"} could not be approved`);
+    }
+
+    setSelectedRowKeys([]);
+    await fetchDoctors();
+    setActionLoading(false);
   };
 
   const columns = [
@@ -143,11 +165,26 @@ const ApproveDoctors = () => {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-zinc-200 pb-5 mb-8">
-
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Doctor Approvals</h1>
-        <p className="text-slate-500 text-sm mt-1">Review and approve new doctors joining the platform</p>
-      
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 pb-5 mb-8">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Doctor Approvals</h1>
+          <p className="text-slate-500 text-sm mt-1">Review doctor profiles before approving access</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button onClick={fetchDoctors} loading={loading}>Refresh</Button>
+          <Popconfirm
+            title={`Approve ${selectedRowKeys.length} selected doctor${selectedRowKeys.length === 1 ? "" : "s"}?`}
+            description="Approve only profiles whose credentials you have reviewed."
+            onConfirm={handleApproveSelected}
+            okText="Approve selected"
+            cancelText="Cancel"
+            disabled={!selectedRowKeys.length || actionLoading}
+          >
+            <Button type="primary" disabled={!selectedRowKeys.length || actionLoading} loading={actionLoading}>
+              Approve selected ({selectedRowKeys.length})
+            </Button>
+          </Popconfirm>
+        </div>
       </div>
 
       <div className="relative w-full max-w-2xl mx-auto">
@@ -169,6 +206,11 @@ const ApproveDoctors = () => {
         <div className="overflow-x-auto mt-4">
           <Table
             rowKey="_id"
+            rowSelection={{
+              selectedRowKeys,
+              onChange: setSelectedRowKeys,
+              preserveSelectedRowKeys: true,
+            }}
             scroll={{ x: "max-content" }}
             columns={columns}
             dataSource={filteredDoctors}

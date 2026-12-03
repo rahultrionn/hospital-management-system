@@ -223,8 +223,15 @@ export const resendVerificationEmail = async (req, res, next) => {
       user.emailVerificationToken = verificationTokenHash(rawToken);
       user.emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
       await user.save();
-      sendVerificationEmail(user, rawToken)
-        .catch((emailError) => console.error("Resend verification email could not be sent:", emailError.message));
+      try {
+        await sendVerificationEmail(user, rawToken);
+      } catch (emailError) {
+        console.error("Resend verification email could not be sent:", emailError.message);
+        return res.status(503).json({
+          success: false,
+          message: "Verification email could not be sent. Check the backend email settings and try again.",
+        });
+      }
     }
 
     return res.status(202).json({

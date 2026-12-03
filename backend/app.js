@@ -29,6 +29,36 @@ console.log(`Gemini API key ${process.env.GEMINI_API_KEY?.trim() ? "loaded" : "n
 const app = express();
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use(requestLogger);
+
+// Answer browser preflight requests before database checks or rate limiting.
+// Otherwise a slow/unavailable database can make the browser report a CORS
+// network error without receiving the required CORS headers.
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  process.env.FRONTEND_URL
+].filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const isDevelopmentOrigin = process.env.NODE_ENV !== "production" &&
+        (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"));
+      const isAllowed = allowedOrigins.includes(origin) || isDevelopmentOrigin;
+
+      if (isAllowed) {
+        callback(null, true);
+      } else {
+        const error = new Error("Origin is not allowed by CORS");
+        error.statusCode = 403;
+        callback(error);
+      }
+    },
+    credentials: true,
+  })
+);
+
 app.use(async (req, res, next) => {
   if (req.path === "/health/live") return next();
 
@@ -51,33 +81,6 @@ app.use(cookieParser());
 
 
 app.use(globalRateLimiter);
-
-
-const allowedOrigins = [
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-  process.env.FRONTEND_URL
-].filter(Boolean);
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      const isDevelopmentOrigin = process.env.NODE_ENV !== "production" &&
-        (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"));
-      const isAllowed = allowedOrigins.includes(origin) || isDevelopmentOrigin;
-                        
-      if (isAllowed) {
-        callback(null, true);
-      } else {
-        const error = new Error("Origin is not allowed by CORS");
-        error.statusCode = 403;
-        callback(error);
-      }
-    },
-    credentials: true,
-  })
-);
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));

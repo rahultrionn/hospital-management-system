@@ -9,6 +9,7 @@ const VerifyEmail = () => {
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
   const [resendMessage, setResendMessage] = useState("");
+  const [resendFailed, setResendFailed] = useState(false);
   const [resending, setResending] = useState(false);
 
   useEffect(() => {
@@ -34,10 +35,12 @@ const VerifyEmail = () => {
     event.preventDefault();
     setResending(true);
     setResendMessage("");
+    setResendFailed(false);
     try {
       const { data } = await api.post("/auth/resend-verification", { email });
       setResendMessage(data.message);
     } catch (error) {
+      setResendFailed(true);
       setResendMessage(error.response?.data?.message || "Could not resend the link. Please try again later.");
     } finally {
       setResending(false);
@@ -71,10 +74,14 @@ const VerifyEmail = () => {
               className="w-full rounded-lg border border-slate-300 px-3 py-2"
               placeholder="Email address"
             />
-            <button disabled={resending} className="w-full rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white disabled:opacity-60">
+            <button type="submit" disabled={resending} className="w-full rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white disabled:opacity-60">
               {resending ? "Sending…" : "Resend link"}
             </button>
-            {resendMessage && <p className="text-sm text-slate-600">{resendMessage}</p>}
+            {resendMessage && (
+              <p role="status" aria-live="polite" className={`text-sm ${resendFailed ? "text-red-700" : "text-emerald-700"}`}>
+                {resendMessage}
+              </p>
+            )}
           </form>
         )}
         <p className="mt-6 text-sm text-slate-600">
